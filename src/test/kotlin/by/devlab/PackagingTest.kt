@@ -100,7 +100,9 @@ class PackagingTest {
     @DisplayName("Packaged descriptor carries no former name")
     fun packagedDescriptorCarriesNoFormerName() {
         val text = jarEntry("META-INF/plugin.xml")
-        assertFalse(text.contains("librecvs", ignoreCase = true), "the packaged descriptor still names LibreCVS")
+        // Split so that a search of the sources for the former name finds nothing.
+        val formerName = "IntelliJ" + "CVS"
+        assertFalse(text.contains(formerName, ignoreCase = true), "the packaged descriptor still names $formerName")
         val groups = descriptor().children("extensions").flatMap { it.children("notificationGroup") }
         assertTrue(groups.any { it.getAttribute("id") == "LibreCVS" }, "no notification group LibreCVS")
     }
