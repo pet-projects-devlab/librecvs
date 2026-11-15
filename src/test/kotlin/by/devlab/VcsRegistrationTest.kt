@@ -39,6 +39,7 @@ class VcsRegistrationTest {
 
         assertEquals("librecvs", plugin.pluginId.idString)
         assertEquals("LibreCVS", plugin.name)
+        assertEquals("1.0.0", plugin.version)
         assertEquals("Home Laboratory", plugin.vendor)
         // The descriptor is OpenCVS's: nothing of upstream's identity may survive the build's patching.
         assertTrue(plugin.vendorEmail.isNullOrEmpty(), "vendor email: ${plugin.vendorEmail}")
