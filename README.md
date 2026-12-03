@@ -99,4 +99,5 @@ List them with `git log --oneline --grep "^upstream-patch:"`.
 ## Building
 
 Build from Git Bash with `./gradlew buildPlugin`; the ZIP lands in `build/distributions/`. Tests:
-`./gradlew test`; compatibility: `./gradlew verifyPlugin`.
+`./gradlew test`; compatibility: `./gradlew verifyPlugin`. The optional JetBrains Runtime property is described in
+`build.gradle.kts`.
