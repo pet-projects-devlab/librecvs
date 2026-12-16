@@ -186,17 +186,17 @@ class RepositoryTagsViewTest {
     @DisplayName("File field finds changesets by file name or path")
     fun fileFieldFindsChangesetsByFileNameOrPath() = onPanel { view ->
         view.load(
-            changeset(file("m/budget/rBuilder/App.jsp", "1.2"), message = "budget"),
+            changeset(file("m/billing/InvoiceForm/App.jsp", "1.2"), message = "billing"),
             changeset(file("m/Other.txt", "1.3"), message = "other"),
         )
         // Mapped after the panel opened, so that the panel reads no tags from a server that does not exist.
         mapModuleTo("web")
 
-        for (text in listOf("app.jsp", "budget/rBuilder", " budget\\rbuilder ", "m/budget", "/web/budget/")) {
+        for (text in listOf("app.jsp", "billing/InvoiceForm", " billing\\invoiceform ", "m/billing", "/web/billing/")) {
             view.typeFile("")
-            view.awaitShown("budget", "other")
+            view.awaitShown("billing", "other")
             view.typeFile(text)
-            view.awaitShown("budget")
+            view.awaitShown("billing")
         }
         view.typeFile("web/other")
         view.awaitShown("other")
@@ -209,7 +209,7 @@ class RepositoryTagsViewTest {
         assertEquals("nowhere.txt", inPopup.text)
         inPopup.textEditor.text = "app.jsp"
         assertEquals("app.jsp", view.fileField.text)
-        view.awaitShown("budget")
+        view.awaitShown("billing")
     }
 
     @Test
