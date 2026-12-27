@@ -57,6 +57,8 @@ public class CvsConfigurationPanel {
   // LibreCVS upstream-patch: the "Team workflow" group (team-features).
   private JCheckBox myShowTags;
   private JCheckBox myCopyFileList;
+  private JCheckBox myWeeklyTag;
+  private JCheckBox myPutOnTag;
   private final TeamFeaturesSettings myTeamFeatures;
 
   public CvsConfigurationPanel(final Project project) {
@@ -102,6 +104,8 @@ public class CvsConfigurationPanel {
     // LibreCVS upstream-patch: the "Team workflow" group (team-features).
     myShowTags.setSelected(myTeamFeatures.getShowTags());
     myCopyFileList.setSelected(myTeamFeatures.getCopyFileList());
+    myWeeklyTag.setSelected(myTeamFeatures.getWeeklyTag());
+    myPutOnTag.setSelected(myTeamFeatures.getPutOnTag());
 
     myDefaultTextFileKeywordSubstitution.removeAllItems();
     for (final KeywordSubstitutionWrapper keywordSubstitution : KeywordSubstitutionWrapper.values()) {
@@ -129,7 +133,8 @@ public class CvsConfigurationPanel {
     config.SHOW_OUTPUT = myShowOutput.isSelected();
     config.SHOW_CORRUPTED_PROJECT_FILES = getSelected(myOnFileMergedWithConflictGroup);
     // LibreCVS upstream-patch: the "Team workflow" group (team-features).
-    myTeamFeatures.update(myShowTags.isSelected(), myCopyFileList.isSelected());
+    myTeamFeatures.update(myShowTags.isSelected(), myCopyFileList.isSelected(),
+                          myWeeklyTag.isSelected(), myPutOnTag.isSelected());
   }
 
   private String selectedSubstitution() {
@@ -145,7 +150,9 @@ public class CvsConfigurationPanel {
            && config.DEFAULT_TEXT_FILE_SUBSTITUTION.equals(selectedSubstitution())
            // LibreCVS upstream-patch: the "Team workflow" group (team-features).
            && myTeamFeatures.getShowTags() == myShowTags.isSelected()
-           && myTeamFeatures.getCopyFileList() == myCopyFileList.isSelected();
+           && myTeamFeatures.getCopyFileList() == myCopyFileList.isSelected()
+           && myTeamFeatures.getWeeklyTag() == myWeeklyTag.isSelected()
+           && myTeamFeatures.getPutOnTag() == myPutOnTag.isSelected();
   }
 
   public JComponent getPanel() {

@@ -20,6 +20,8 @@ class TeamFeaturesSettings(private val project: Project) : PersistentStateCompon
     class Switches {
         var showTags: Boolean = false
         var copyFileList: Boolean = false
+        var weeklyTag: Boolean = false
+        var putOnTag: Boolean = false
     }
 
     @Volatile
@@ -31,12 +33,28 @@ class TeamFeaturesSettings(private val project: Project) : PersistentStateCompon
     /** Whether the Repository view's context menu offers Copy File List. */
     val copyFileList: Boolean get() = switches.copyFileList
 
-    /** Sets the switches; when [showTags] changes, tells [TeamFeaturesListener.TOPIC] on the calling thread. */
-    fun update(showTags: Boolean, copyFileList: Boolean) {
+    /** Whether the commit options offer "Commit and tag with the current week" and a commit sets the weekly tag. */
+    val weeklyTag: Boolean get() = switches.weeklyTag
+
+    /** Whether the Repository view offers Put on Tag. */
+    val putOnTag: Boolean get() = switches.putOnTag
+
+    /**
+     * Sets the given switches and keeps the others; when [showTags] changes, tells [TeamFeaturesListener.TOPIC] on the
+     * calling thread.
+     */
+    fun update(
+        showTags: Boolean = this.showTags,
+        copyFileList: Boolean = this.copyFileList,
+        weeklyTag: Boolean = this.weeklyTag,
+        putOnTag: Boolean = this.putOnTag,
+    ) {
         val changed = showTags != this.showTags
         switches = Switches().also {
             it.showTags = showTags
             it.copyFileList = copyFileList
+            it.weeklyTag = weeklyTag
+            it.putOnTag = putOnTag
         }
         if (changed) project.messageBus.syncPublisher(TeamFeaturesListener.TOPIC).showTagsChanged()
     }
