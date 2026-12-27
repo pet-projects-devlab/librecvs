@@ -152,29 +152,36 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
     /**
      * Moves [root]'s `<SRC>_MERGED_<DST>` to the snapshot and drops its unfinished merge (decisions 3, 14), on the calling
      * thread (never the UI thread); returns the report, or null without an unfinished merge. When the snapshot no longer
-     * marks the recorded revisions (another merge moved it) or CVS fails, nothing is moved and the merge stays.
+     * marks the recorded revisions (another merge moved it) or CVS fails, nothing is moved and the merge stays. Only a
+     * failure of CVS offers Retry: the other causes stay as they are however often the move runs.
      */
     internal fun moveMergePoint(root: Path): BranchReport? {
         val merge = unfinished(root) ?: return null
         val name = BranchSwitcher.rootName(root)
         val title = "Merge of ${merge.source} into ${merge.target}"
+        var fromCvs = false
         val error = try {
             val now = if (onTarget(root, merge)) CvsTags.revisions(project, root, setOf(merge.mergingTag))[merge.mergingTag].orEmpty() else null
             when {
-                now == null -> "the root is no longer on ${targetText(merge.target)}; ${merge.mergedTag} was not moved"
+                now == null -> CvsRunner.Failure("the root is no longer on ${targetText(merge.target)}; ${merge.mergedTag} was not moved", null)
                 // Only the files recorded before the merge are compared: a merge may bring files the first log could
                 // not see (a new directory), which carry the snapshot afterwards.
-                merge.snapshot.any { (path, revision) -> now[path] != revision } ->
-                    "snapshot ${merge.mergingTag} was moved by another merge; ${merge.mergedTag} was not moved (use Forget Merge, then merge again)"
-                else -> CvsTags.move(project, root, merge.mergingTag, merge.mergedTag)?.text
+                merge.snapshot.any { (path, revision) -> now[path] != revision } -> CvsRunner.Failure(
+                    "snapshot ${merge.mergingTag} was moved by another merge; ${merge.mergedTag} was not moved (use Forget Merge, then merge again)", null,
+                )
+                else -> CvsTags.move(project, root, merge.mergingTag, merge.mergedTag).also { fromCvs = it != null }
             }
         } catch (e: Exception) {
             if (e is ControlFlowException) throw e
-            e.message ?: e.toString()
+            fromCvs = e is CvsFailureException
+            CvsRunner.Failure.of(e)
         }
         if (error != null) {
             stuck.add(key(root))
-            return BranchReport(title, emptyList(), emptyList(), emptyList(), listOf(name to error))
+            return BranchReport(
+                title, emptyList(), emptyList(), emptyList(), listOf(name to error.text), details = listOfNotNull(error.details?.let { name to it }),
+                retry = if (fromCvs) ({ BranchOperations.getInstance(project).queue("Completing CVS merge") { complete(root) } }) else null,
+            )
         }
         stuck.remove(key(root))
         drop(root)
