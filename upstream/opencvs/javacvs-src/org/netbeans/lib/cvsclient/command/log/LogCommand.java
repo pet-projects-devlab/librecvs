@@ -91,7 +91,7 @@ public class LogCommand extends AbstractCommand {
 		final IRequestsProgressHandler requestsProgressHandler = new FileStateRequestsProgressHandler(new RangeProgressViewer(progressViewer, 0.0, 0.5), cvsFiles);
 		final ICvsListener responseProgressHandler = new FileInfoAndMessageResponseProgressHandler(new RangeProgressViewer(progressViewer, 0.5, 1.0), cvsFiles, EXAM_DIR);
 
-		final ICvsListener parser = createParser(eventSender, clientEnvironment.getCvsFileSystem());
+		final ICvsListener parser = createParser(eventSender, clientEnvironment.getCvsFileSystem(), clientEnvironment.getCharset());
 		final ICvsListener listener = new DualListener(parser, responseProgressHandler);
 		listener.registerListeners(listenerRegistry);
 		try {
@@ -102,8 +102,9 @@ public class LogCommand extends AbstractCommand {
 		}
 	}
 
-	protected ICvsListener createParser(IEventSender eventSender, ICvsFileSystem cvsFileSystem) {
-		return new LogMessageParser(eventSender, cvsFileSystem);
+	// LibreCVS upstream-patch: the parser decodes the comments itself and needs the settings' charset
+	protected ICvsListener createParser(IEventSender eventSender, ICvsFileSystem cvsFileSystem, String charset) {
+		return new LogMessageParser(eventSender, cvsFileSystem, charset);
 	}
 
 	@Override

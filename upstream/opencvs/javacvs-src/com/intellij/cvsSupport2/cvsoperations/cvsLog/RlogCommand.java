@@ -71,7 +71,9 @@ public class RlogCommand extends AbstractCommand {
     requests.addArgumentRequest(myLogDefaultBranch, "-b");
     requests.addArgumentRequest(myModuleName);
 
-    final ICvsListener parser = new LogMessageParser(eventSender, clientEnvironment.getCvsFileSystem());
+    // LibreCVS upstream-patch: the parser decodes the comments itself and needs the settings' charset
+    final ICvsListener parser =
+      new LogMessageParser(eventSender, clientEnvironment.getCvsFileSystem(), clientEnvironment.getCharset());
     parser.registerListeners(listenerRegistry);
     try {
       return requestProcessor.processRequests(requests, new DummyRequestsProgressHandler());

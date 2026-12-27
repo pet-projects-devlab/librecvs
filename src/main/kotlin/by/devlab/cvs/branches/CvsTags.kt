@@ -215,7 +215,7 @@ internal object CvsTags {
         ): Boolean {
             val requests = Requests(CommandRequest.RLOG, clientEnvironment)
             arguments.forEach { requests.addArgumentRequest(it) }
-            val parser = LogMessageParser(eventSender, clientEnvironment.cvsFileSystem)
+            val parser = LogMessageParser(eventSender, clientEnvironment.cvsFileSystem, clientEnvironment.charset)
             parser.registerListeners(listenerRegistry)
             try {
                 return requestProcessor.processRequests(requests, DummyRequestsProgressHandler())

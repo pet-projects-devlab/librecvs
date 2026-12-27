@@ -211,7 +211,7 @@ class ChangesetTagger(private val project: Project?) {
             val requests = Requests(CommandRequest.RLOG, clientEnvironment)
             requests.addArgumentRequest("-r")
             paths.forEach { requests.addArgumentRequest(it) }
-            val parser = LogMessageParser(eventSender, clientEnvironment.cvsFileSystem)
+            val parser = LogMessageParser(eventSender, clientEnvironment.cvsFileSystem, clientEnvironment.charset)
             parser.registerListeners(listenerRegistry)
             try {
                 return requestProcessor.processRequests(requests, DummyRequestsProgressHandler())

@@ -26,6 +26,12 @@ public abstract class AbstractMessageParser extends AbstractParser
 
 	protected abstract void parseLine(String line, boolean error);
 
+	// LibreCVS upstream-patch: a parser that needs the server's bytes of a line overrides this method; bytes is null
+	// for a line put together from tagged messages.
+	protected void parseLine(String line, byte[] bytes, boolean error) {
+		parseLine(line, error);
+	}
+
 	// Fields =================================================================
 
 	private final TaggedMessageParser taggedMessageParser = new TaggedMessageParser();
@@ -49,15 +55,15 @@ public abstract class AbstractMessageParser extends AbstractParser
 		if (tagged) {
 			final String parsedMessage = taggedMessageParser.parseTaggedMessage(message);
 			if (parsedMessage != null) {
-				parseLine(parsedMessage, false);
+				parseLine(parsedMessage, null, false);
 			}
 		}
 		else {
 			final String taggedLine = taggedMessageParser.getString();
 			if (taggedLine != null) {
-				parseLine(taggedLine, false);
+				parseLine(taggedLine, null, false);
 			}
-			parseLine(message, error);
+			parseLine(message, byteMessage, error);
 		}
 	}
 
@@ -65,7 +71,7 @@ public abstract class AbstractMessageParser extends AbstractParser
         public final void commandTerminated(boolean error) {
 		final String taggedLine = taggedMessageParser.getString();
 		if (taggedLine != null) {
-			parseLine(taggedLine, false);
+			parseLine(taggedLine, null, false);
 		}
 		super.commandTerminated(error);
 	}

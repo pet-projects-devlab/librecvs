@@ -24,6 +24,7 @@ import org.netbeans.lib.cvsclient.file.ICvsFileSystem;
 import org.netbeans.lib.cvsclient.util.BugLog;
 
 import java.io.File;
+import java.nio.charset.Charset;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -84,17 +85,22 @@ final public class LogMessageParser extends AbstractMessageParser {
   private boolean addingSymNames;
   private boolean addingDescription;
   private boolean processingRevision;
-  private List<String> logMessageBuffer;
+  // LibreCVS upstream-patch: the lines keep the server's bytes, from which the finished comment is decoded
+  private record MessageLine(String text, byte[] bytes) {}
+  private List<MessageLine> logMessageBuffer;
+  private byte[] lineBytes;
+  private final Charset charset;
   private final Pattern myRevisionPattern;
 
   // Setup ==================================================================
 
-  public LogMessageParser(IEventSender eventSender, ICvsFileSystem cvsFileSystem) {
+  public LogMessageParser(IEventSender eventSender, ICvsFileSystem cvsFileSystem, String charset) {
     BugLog.getInstance().assertNotNull(eventSender);
     BugLog.getInstance().assertNotNull(cvsFileSystem);
 
     this.cvsFileSystem = cvsFileSystem;
     this.eventSender = eventSender;
+    this.charset = Charset.forName(charset);
 
     myRevisionPattern = Pattern.compile("revision \\d+(\\.\\d+){1,3}.*");
   }
@@ -121,24 +127,39 @@ final public class LogMessageParser extends AbstractMessageParser {
   }
 
   private String getMessageFromBuffer() {
-    if (logMessageBuffer.size() > 0 && lastLogMessageIsFinalSeparator(logMessageBuffer.get(logMessageBuffer.size()-1))) {
+    if (logMessageBuffer.size() > 0 && lastLogMessageIsFinalSeparator(logMessageBuffer.get(logMessageBuffer.size()-1).text())) {
       logMessageBuffer.remove(logMessageBuffer.size()-1);
     }
     else if (logMessageBuffer.size() > 1 &&
-      lastLogMessageIsFinalSeparator(logMessageBuffer.get(logMessageBuffer.size()-2)) &&
-      logMessageBuffer.get(logMessageBuffer.size()-1).length() == 0) {
+      lastLogMessageIsFinalSeparator(logMessageBuffer.get(logMessageBuffer.size()-2).text()) &&
+      logMessageBuffer.get(logMessageBuffer.size()-1).text().length() == 0) {
       logMessageBuffer.remove(logMessageBuffer.size()-2);
       logMessageBuffer.remove(logMessageBuffer.size()-1);
     }
 
     if (logMessageBuffer.size() > 0) {
-      return StringUtil.join(logMessageBuffer, "\n") + "\n";
+      return decodeBuffer() + "\n";
     }
     return "";
   }
 
+  private String decodeBuffer() {
+    final List<byte[]> lines = new ArrayList<>();
+    for (MessageLine line : logMessageBuffer) {
+      if (line.bytes() == null) return StringUtil.join(logMessageBuffer, MessageLine::text, "\n");
+      lines.add(line.bytes());
+    }
+    return LogMessageDecoder.decode(lines, charset);
+  }
+
   private static boolean lastLogMessageIsFinalSeparator(String logMessageString) {
     return logMessageString.startsWith(FINAL_SPLIT) || logMessageString.startsWith(FINAL_SPLIT_WITH_TAB);
+  }
+
+  @Override
+  protected void parseLine(String line, byte[] bytes, boolean isErrorMessage) {
+    lineBytes = bytes;
+    parseLine(line, isErrorMessage);
   }
 
   @Override
@@ -165,7 +186,7 @@ final public class LogMessageParser extends AbstractMessageParser {
         processBranches(line.substring(BRANCHES.length()));
       }
       else {
-        logMessageBuffer.add(line);
+        logMessageBuffer.add(new MessageLine(line, lineBytes));
       }
       return;
     }
@@ -235,13 +256,13 @@ final public class LogMessageParser extends AbstractMessageParser {
       if (!processingRevision && line.startsWith(SPLITTER)) {
         return;
       }
-      logMessageBuffer.add(line);
+      logMessageBuffer.add(new MessageLine(line, lineBytes));
       return;
     }
 
     if (line.startsWith(DESCRIPTION)) {
       logMessageBuffer = new ArrayList<>();
-      logMessageBuffer.add(line.substring(DESCRIPTION.length()));
+      logMessageBuffer.add(new MessageLine(line.substring(DESCRIPTION.length()), null));
       addingDescription = true;
     }
   }
@@ -299,7 +320,7 @@ final public class LogMessageParser extends AbstractMessageParser {
 
   private void revisionProcessingFinished() {
     if (revision != null) {
-      if (logMessageBuffer.size() > 0 && logMessageBuffer.get(logMessageBuffer.size()-1).startsWith(SPLITTER)) {
+      if (logMessageBuffer.size() > 0 && logMessageBuffer.get(logMessageBuffer.size()-1).text().startsWith(SPLITTER)) {
         logMessageBuffer.remove(logMessageBuffer.size()-1);
       }
       processingRevision = false;

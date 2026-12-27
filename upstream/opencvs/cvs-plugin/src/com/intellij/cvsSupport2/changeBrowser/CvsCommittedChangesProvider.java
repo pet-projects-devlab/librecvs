@@ -308,7 +308,8 @@ public class CvsCommittedChangesProvider implements CachingCommittedChangesProvi
 
   @Override
   public int getFormatVersion() {
-    return 3;
+    // LibreCVS upstream-patch: 4 drops the changesets cached with comments decoded in the wrong encoding
+    return 4;
   }
 
   @Override
