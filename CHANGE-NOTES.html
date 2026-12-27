@@ -1,3 +1,14 @@
+<h2>1.1.5</h2>
+<p>Released 2026-12-27.</p>
+<h3>The team features are now optional</h3>
+<p>The features for teams that track their work with tags were always on. Now each has its own switch in <b>Settings → Version Control → CVS</b>, in the new group <b>Team workflow</b>. The switches belong to the project, are <b>off by default</b> and take effect without a restart.</p>
+<ul>
+<li><b>Show tags of commits and files in the Repository tab</b>: the tags and the number of untagged files of each commit, the Tags column, and in the changed files their tags and untagged files in red. While it is off, the plugin does not read these tags from the server after every load of the history.</li>
+<li><b>Copy File List in the context menu of a commit</b>: the action that copies the files of the selected commits to the clipboard, those without the weekly tag under the line <code>Not tagged &lt;tag&gt;:</code>.</li>
+<li><b>"Commit and tag with the current week" in the commit options</b>: the weekly tag. While it is off, a commit does not set the weekly tag, even if the option was selected before.</li>
+<li><b>Put on Tag for a commit in the Repository tab</b>: the action on the toolbar and in the context menu.</li>
+</ul>
+<p><b>After the update</b>, a project where <b>Commit and tag with the current week</b> is selected in the commit options gets all four switches turned on, so nothing changes there. In other projects they are off. A notification, shown once in each project already used with an earlier version of the plugin, says which case applies, and its <b>Open CVS Settings</b> opens the switches. The other features, <b>Tag committed files</b> among them, work as before.</p>
 <h2>1.1.4</h2>
 <p>Released 2026-12-27.</p>
 <h3>Fixes</h3>
