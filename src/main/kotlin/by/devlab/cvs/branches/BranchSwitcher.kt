@@ -113,7 +113,9 @@ internal const val UNFINISHED_MERGE = "unfinished merge of"
  * branch), the roots skipped with the reason, the files left with conflicts and the roots that failed with the error.
  * [conflictFiles] are the conflicting files as absolute paths, [binaryConflictFiles] those of them CVS merged as binary
  * files, [backToTrunk] the roots an update to a date updated (notification-actions decisions 2, 6, 12) and [replaced]
- * the binary files a merge replaced, with their backups (binary-merge-report).
+ * the binary files a merge replaced, with their backups (binary-merge-report). [details] are the technical texts of the
+ * failures by root or file name, and [retry] starts the operation again for the failed roots that can safely be run
+ * again, null when there is none (branch-errors-retry-details).
  */
 data class BranchReport(
     val title: String,
@@ -128,6 +130,8 @@ data class BranchReport(
     val backToTrunk: List<Path> = emptyList(),
     val cancelled: List<Pair<String, String>> = emptyList(),
     val replaced: List<String> = emptyList(),
+    val details: List<Pair<String, String>> = emptyList(),
+    val retry: (() -> Unit)? = null,
 ) {
     /** The next steps the notification offers, in this order (notification-actions decisions 6, 11). */
     val actions: List<ReportAction>
@@ -228,6 +232,9 @@ class BranchSwitcher internal constructor(
         val updated = ArrayList<Path>()
         var conflicts = Conflicts()
         val failed = ArrayList<Pair<String, String>>()
+        val details = ArrayList<Pair<String, String>>()
+        // Paths, not names: two roots can have the same name.
+        val retryable = ArrayList<Path>()
         val active = steps.filter { it.skip == null }
         // The roots a cancel left unreached: every active one until its update started.
         val reached = HashSet<Step>()
@@ -244,7 +251,9 @@ class BranchSwitcher internal constructor(
                     val result = update(step.root, target, step.name)
                     current = null
                     if (result.error != null) {
-                        failed += step.name to result.error
+                        failed += step.name to result.error.text
+                        result.error.details?.let { details += step.name to it }
+                        retryable.add(step.root)
                         continue
                     }
                     switched += step.name
@@ -286,6 +295,7 @@ class BranchSwitcher internal constructor(
             title, switched, skipped, conflicts.names, failed, switchedLabel = label, notes = notes,
             conflictFiles = conflicts.files, binaryConflictFiles = conflicts.binary,
             backToTrunk = if (target is SwitchTarget.Date) backToTrunk(updated) else emptyList(), cancelled = cancelled,
+            details = details, retry = if (retryable.isEmpty()) null else ({ start(target, retryable) }),
         )
         CvsRunner.notify(project, report)
         return report
@@ -303,8 +313,8 @@ class BranchSwitcher internal constructor(
         updated.map { path -> workingCopyRoot(path)?.takeIf { it != path.toAbsolutePath().normalize() } ?: path }
             .distinctBy { it.toAbsolutePath().normalize() }
 
-    /** What updating one root did: the CVS [error], or null, and the files left with [conflicts]. */
-    internal data class UpdateResult(val error: String?, val conflicts: Conflicts)
+    /** What updating one root did: its [error], or null, and the files left with [conflicts]. */
+    internal data class UpdateResult(val error: CvsRunner.Failure?, val conflicts: Conflicts)
 
     /**
      * Updates the working copy [root] (a root, or a folder of one for a date) to [target] with OpenCVS's update handler
@@ -325,11 +335,11 @@ class BranchSwitcher internal constructor(
             val handler = CommandCvsHandler.createUpdateHandler(files, settings, project, updated)
             // What CvsUpdateEnvironment does: the processor sorts CVS's per-file answers into the update groups.
             handler.addCvsListener(UpdatedFilesProcessor(updated))
-            CvsRunner.run(project, handler).also { succeeded = it == null }
+            CvsRunner.failure(project, handler).also { succeeded = it == null }
         } catch (e: Exception) {
             // A cancel or another control-flow exception ends the operation; it is not a root's failure (decision 22).
             if (e is ControlFlowException) throw e
-            e.message ?: e.toString()
+            CvsRunner.Failure.of(e)
         } finally {
             // Only what the update touched after a success (targeted-post-update-refresh); the whole root after a
             // failure or a cancel, which may have left it partly updated (cancellable-branch-operations decision 6).

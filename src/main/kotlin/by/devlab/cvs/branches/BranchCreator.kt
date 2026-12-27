@@ -107,7 +107,7 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
                     // the list and the report says which step failed.
                     val result = switcher.update(root, SwitchTarget.Branch(branch))
                     if (result.error != null) {
-                        failed += name to if (use) result.error else "the branch was created, the switch failed: ${result.error}"
+                        failed += name to if (use) result.error.text else "the branch was created, the switch failed: ${result.error.text}"
                         continue
                     }
                     conflicts += result.conflicts

@@ -193,7 +193,7 @@ class RepositoryTags(private val project: Project) : Disposable {
         if (project.isDisposed) return null
         val operation = TagsOperation(environment, module)
         val missing = mutableListOf<String>()
-        val failure = CvsRunner.failure(project, CommandCvsHandler("Load tags", operation, false), onMessage = { message ->
+        val failure = CvsRunner.failure(project, CommandCvsHandler("Load tags", operation, false), offlineDetails = true, onMessage = { message ->
             if (CANNOT_FIND.matches(message.trim())) missing += message.trim()
         }) ?: missing.firstOrNull()?.let { CvsRunner.Failure(CvsErrorPresenter.text(VcsException(it)), it) }
         if (failure != null) {

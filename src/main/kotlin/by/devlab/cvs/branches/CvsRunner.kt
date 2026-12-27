@@ -1,5 +1,6 @@
 package by.devlab.cvs.branches
 
+import by.devlab.cvs.errors.CvsErrorNotifier
 import by.devlab.cvs.errors.CvsErrorPresenter
 import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.cvsExecution.CvsOperationExecutor
@@ -37,6 +38,9 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.atomic.AtomicInteger
 
+/** A CVS failure thrown by a reader whose result has no place for it; [CvsRunner.Failure.of] takes it out again. */
+internal class CvsFailureException(val failure: CvsRunner.Failure) : IllegalStateException(failure.text)
+
 /** Runs OpenCVS handlers for the branch actions without a CVS tab or error dialogs (design decision 14). */
 internal object CvsRunner {
 
@@ -52,16 +56,26 @@ internal object CvsRunner {
         handler: CvsHandler,
         ignored: (String) -> Boolean = { false },
         onMessage: (String) -> Unit = {},
-    ): String? = failure(project, handler, ignored, onMessage)?.text
+    ): String? = failure(project, handler, ignored, onMessage = onMessage)?.text
 
     /** Why a run failed: the user-oriented [text] and the technical [details] (null when there is none to show). */
-    class Failure(val text: String, val details: String?)
+    class Failure(val text: String, val details: String?) {
+        companion object {
+            /** The failure [error] carries, or its message and technical text; check for a control-flow exception first. */
+            fun of(error: Throwable): Failure =
+                (error as? CvsFailureException)?.failure ?: Failure(error.message ?: error.toString(), CvsErrorPresenter.details(error))
+        }
+    }
 
-    /** What [run] does, returning the technical details of the errors together with their text. */
+    /**
+     * What [run] does, returning the technical details of the errors together with their text. An offline root has none,
+     * since its text says everything, unless [offlineDetails].
+     */
     fun failure(
         project: Project,
         handler: CvsHandler,
         ignored: (String) -> Boolean = { false },
+        offlineDetails: Boolean = false,
         onMessage: (String) -> Unit = {},
     ): Failure? {
         val started = AtomicInteger()
@@ -92,7 +106,8 @@ internal object CvsRunner {
         }
         return Failure(
             errors.joinToString("; ") { error -> error.message?.takeIf { it.isNotBlank() } ?: error.toString() },
-            errors.joinToString("\n\n") { CvsErrorPresenter.details(it) },
+            errors.filter { offlineDetails || CvsErrorPresenter.originalText(it) != CvsErrorPresenter.OFFLINE }
+                .takeIf { it.isNotEmpty() }?.joinToString("\n\n") { CvsErrorPresenter.details(it) },
         )
     }
 
@@ -217,8 +232,15 @@ internal object CvsRunner {
                 ReportAction.ShowMerge -> notification.addAction(NotificationAction.create("Show Merge") { _, _ -> showPopup(project) })
             }
         }
+        val details = joinDetails(report.details)
+        CvsErrorNotifier.logDetails(report.title, report.text(), details)
+        CvsErrorNotifier.addActions(notification, details, report.retry?.let { retry -> { if (!project.isDisposed) retry() } })
         notification.notify(project)
     }
+
+    /** One block per failure: its name and a colon, then its technical text; null without any. */
+    fun joinDetails(details: List<Pair<String, String>>): String? =
+        details.takeIf { it.isNotEmpty() }?.joinToString("\n\n") { (name, text) -> "$name:\n$text" }
 
     /**
      * Opens the merge dialog with the CVS merge provider for the files of [action] that still have conflicts: a text

@@ -46,6 +46,12 @@ object CvsErrorNotifier {
     ): Notification {
         val notification = NotificationGroupManager.getInstance().getNotificationGroup("LibreCVS")
             .createNotification(title, StringUtil.escapeXmlEntities(text).replace("\n", "<br>"), type)
+        addActions(notification, details, retry)
+        return notification
+    }
+
+    /** Adds Retry and Show Details to [notification], after the actions it has, as [notification] describes them. */
+    internal fun addActions(notification: Notification, details: String?, retry: (() -> Unit)?) {
         if (retry != null) {
             val used = AtomicBoolean()
             notification.addAction(object : NotificationAction(RETRY) {
@@ -59,7 +65,6 @@ object CvsErrorNotifier {
         if (details != null) {
             notification.addAction(NotificationAction.create(SHOW_DETAILS) { e, _ -> showDetails(e.project, details) })
         }
-        return notification
     }
 
     /** Shows the notification of [notification] in [project] and writes [details] to the IDE log. */
