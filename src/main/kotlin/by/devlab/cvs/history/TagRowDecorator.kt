@@ -1,5 +1,7 @@
 package by.devlab.cvs.history
 
+import by.devlab.cvs.team.TeamFeaturesListener
+import by.devlab.cvs.team.TeamFeaturesSettings
 import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.cvsSupport2.changeBrowser.CvsCommittedChangesProvider
@@ -83,7 +85,8 @@ class TagRowDecorator(private val project: Project) : CommittedChangeListDecorat
         /**
          * What the CVS provider gives a Repository panel (design decisions 7, 11, 17a): the row decorator, repainted
          * whenever tags change, and a tag read for the panel's [location] (for every CVS root of the project when it
-         * is null); the panel registers its roots so that their history loads read tags, until it is disposed. Copy File
+         * is null), now and whenever the display is turned on; the panel registers its roots so that their history loads read
+         * tags, until it is disposed. All of it is installed with the display off too, so that a later switch works. Copy File
          * List is a popup action of the panel: the platform puts popup actions into the changeset context menu right
          * after the CommittedChangesToolbar group, and not into the toolbar. The File search field is a toolbar action.
          */
@@ -104,7 +107,11 @@ class TagRowDecorator(private val project: Project) : CommittedChangeListDecorat
             manager.install(decorator)
             if (manager is CommittedChangesTreeBrowser) ChangesetRowRenderer.install(project, manager, decorator)
             roots.forEach(tags::panelOpened)
-            locations.filterNot { it.environment.isOffline }.forEach { tags.reload(it.environment, it.moduleName) }
+            val readTags = { locations.filterNot { it.environment.isOffline }.forEach { tags.reload(it.environment, it.moduleName) } }
+            readTags()
+            project.messageBus.connect(listening).subscribe(TeamFeaturesListener.TOPIC, TeamFeaturesListener {
+                if (TeamFeaturesSettings.getInstance(project).showTags) readTags()
+            })
             // Asks for the locations again on each search: a root may be mapped while the panel is open.
             val fileFilter = ChangesetFileFilter(project.basePath, findLocations)
             manager.setFilteringStrategy(fileFilter)

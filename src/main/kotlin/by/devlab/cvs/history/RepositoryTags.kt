@@ -18,7 +18,10 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vcs.VcsException
@@ -50,6 +53,9 @@ class RepositoryTags(private val project: Project) : Disposable {
     private val pending = ConcurrentHashMap.newKeySet<CompletableFuture<Unit>>()
     private val loads = AtomicInteger()
 
+    /** The indicators of the reads of [reload] that have not ended: turning the display off cancels them. */
+    private val running = ConcurrentHashMap.newKeySet<ProgressIndicator>()
+
     /** The open failure notification of a tag read, by CVS root and module. */
     private val failures = ConcurrentHashMap<Pair<String, String>, Notification>()
 
@@ -59,8 +65,14 @@ class RepositoryTags(private val project: Project) : Disposable {
         project.messageBus.connect(this).subscribe(TeamFeaturesListener.TOPIC, TeamFeaturesListener { if (!displayed) displayTurnedOff() })
     }
 
+    /**
+     * Cancels the running reads, so that the server does not work for nothing, and forgets the loaded tags, so that old
+     * ones do not appear when the display is turned on again.
+     */
     private fun displayTurnedOff() {
+        running.forEach { it.cancel() }
         indices.clear()
+        failures.keys.forEach { failures.remove(it)?.expire() }
         changed()
     }
 
@@ -101,17 +113,31 @@ class RepositoryTags(private val project: Project) : Disposable {
     /**
      * Reads the tags of every file of [module] with one `rlog -h` on a pooled thread; on success they replace that
      * module's paths in the root's snapshot and the listeners are told, on failure the root keeps what it had and the
-     * user gets an error notification with Retry (no dialog).
+     * user gets an error notification with Retry (no dialog). With the display off it reads nothing; turning the display
+     * off cancels the read, which then changes and tells nothing.
      */
     fun reload(environment: CvsEnvironment, module: String): CompletableFuture<Unit> {
+        val indicator = EmptyProgressIndicator()
+        running += indicator
+        // Only now: a display turned off after this check finds the indicator and cancels it.
+        if (!displayed) {
+            running -= indicator
+            return CompletableFuture.completedFuture(Unit)
+        }
         loads.incrementAndGet()
         val future = CompletableFuture<Unit>()
         pending += future
         future.whenComplete { _, _ -> pending -= future }
         ApplicationManager.getApplication().executeOnPooledThread {
             try {
-                load(environment, module) { failure -> notifyFailure(environment, module, failure) }
+                // Not runProcess: it starts the indicator, which forgets a cancel that came before.
+                ProgressManager.getInstance().executeProcessUnderProgress({
+                    load(environment, module, indicator) { failure -> notifyFailure(environment, module, failure, indicator) }
+                }, indicator)
+            } catch (_: ProcessCanceledException) {
+                // The display was turned off.
             } finally {
+                running -= indicator
                 future.complete(Unit)
             }
         }
@@ -123,10 +149,13 @@ class RepositoryTags(private val project: Project) : Disposable {
      * failure is logged and not notified: the caller says itself what an incomplete read means. A cancel of the
      * current progress indicator ends it with [ProcessCanceledException].
      */
-    fun load(environment: CvsEnvironment, module: String): Boolean = load(environment, module) {}
+    fun load(environment: CvsEnvironment, module: String): Boolean = load(environment, module, null) {}
 
-    private fun load(environment: CvsEnvironment, module: String, onFailure: (CvsRunner.Failure) -> Unit): Boolean = try {
-        read(environment, module, onFailure)
+    /** [indicator] is that of a read for the display, null for another caller's. */
+    private fun load(
+        environment: CvsEnvironment, module: String, indicator: ProgressIndicator?, onFailure: (CvsRunner.Failure) -> Unit,
+    ): Boolean = try {
+        read(environment, module, indicator, onFailure)
     } catch (e: ProcessCanceledException) {
         throw e
     } catch (e: Throwable) {
@@ -140,19 +169,26 @@ class RepositoryTags(private val project: Project) : Disposable {
         false
     }
 
+    /** Whether the views may show what the read under [indicator] brings: not once the display was turned off. */
+    private fun wanted(indicator: ProgressIndicator?): Boolean = displayed && indicator?.isCanceled != true
+
     /**
      * One error notification per root and module: a history load repeats the read, so a new failure closes the
      * notification of the previous one. Retry reads the tags of the same module again.
      */
-    private fun notifyFailure(environment: CvsEnvironment, module: String, failure: CvsRunner.Failure) {
-        if (project.isDisposed) return
+    private fun notifyFailure(environment: CvsEnvironment, module: String, failure: CvsRunner.Failure, indicator: ProgressIndicator) {
+        if (project.isDisposed || !wanted(indicator)) return
         val notification = CvsErrorNotifier.notify(project, "Cannot load the CVS tags", "$module: ${failure.text}", failure.details) {
             if (!project.isDisposed) reload(environment, module)
         }
         failures.put(environment.cvsRootAsString to module, notification)?.expire()
+        // The display was turned off meanwhile and did not see this notification.
+        if (!wanted(indicator)) notification.expire()
     }
 
-    private fun read(environment: CvsEnvironment, module: String, onFailure: (CvsRunner.Failure) -> Unit): Boolean {
+    private fun read(
+        environment: CvsEnvironment, module: String, indicator: ProgressIndicator?, onFailure: (CvsRunner.Failure) -> Unit,
+    ): Boolean {
         if (project.isDisposed) return false
         val operation = TagsOperation(environment, module)
         val missing = mutableListOf<String>()
@@ -166,7 +202,10 @@ class RepositoryTags(private val project: Project) : Disposable {
             return false
         }
         val loaded = TagIndex.build(operation.names)
-        indices.compute(environment.cvsRootAsString) { _, current -> (current ?: TagIndex.EMPTY).replacing(module, loaded) }
+        indices.compute(environment.cvsRootAsString) { _, current ->
+            // Checked in here: turning the display off clears the indices after it changed what this check sees.
+            if (wanted(indicator)) (current ?: TagIndex.EMPTY).replacing(module, loaded) else current
+        }
         // The tags are read: a notification of an earlier failure of this read says nothing true any more.
         failures.remove(environment.cvsRootAsString to module)?.expire()
         changed()
