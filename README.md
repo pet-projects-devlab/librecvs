@@ -26,6 +26,10 @@ and choose **Install Plugin from Disk…** in the same gear menu.
 - [English (PDF)](https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-en.pdf)
 - [Russian (PDF)](https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-ru.pdf)
 
+The same two PDFs are in the repository: [docs/LibreCVS-guide-en.pdf](docs/LibreCVS-guide-en.pdf) and
+[docs/LibreCVS-guide-ru.pdf](docs/LibreCVS-guide-ru.pdf). They start with a comparison of LibreCVS with the other
+CVS clients, then cover installation, settings and usage.
+
 ## Where the code comes from
 
 Almost all of the code is [OpenCVS](https://github.com/jieyuexing/intellij-cvs-plugin) release `262.0.8`, a
