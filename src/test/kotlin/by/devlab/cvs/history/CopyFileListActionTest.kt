@@ -55,7 +55,7 @@ class CopyFileListActionTest {
     private val project = projectFixture(tempPathFixture(), openAfterCreation = true)
 
     @BeforeEach
-    fun turnTheFeaturesOn() = TeamFeaturesSettings.getInstance(project.get()).update(showTags = true, copyFileList = true)
+    fun turnTheFeaturesOn() = settings.update(showTags = true, copyFileList = true)
 
     @Test
     @DisplayName("Copy File List loads missing tags first")
@@ -128,6 +128,69 @@ class CopyFileListActionTest {
         )
     }
 
+    @Test
+    @DisplayName("Copy File List hidden when off")
+    fun copyFileListHiddenWhenOff() {
+        val changeset = taggedChangeset("copy-off")
+
+        for (display in listOf(true, false)) {
+            settings.update(showTags = display, copyFileList = false)
+            assertFalse(presentation(changeset).first, "tag display on: $display")
+        }
+    }
+
+    @Test
+    @DisplayName("Copy File List reads fresh tags with the display off")
+    fun copyFileListReadsFreshTagsWithTheDisplayOff() {
+        settings.update(showTags = false, copyFileList = true)
+        val changeset = taggedChangeset("copy-fresh")
+
+        assertEquals(
+            "/copy-fresh/src/App.txt\n\nNot tagged $WEEK:\n/copy-fresh/src/Login.txt\n/copy-fresh/Main.txt",
+            perform(changeset),
+        )
+        session.server.cvs("rtag", "-r", "1.2", WEEK, "copy-fresh/Main.txt")
+        assertEquals(
+            "/copy-fresh/src/App.txt\n/copy-fresh/Main.txt\n\nNot tagged $WEEK:\n/copy-fresh/src/Login.txt",
+            perform(changeset),
+        )
+
+        settings.update(showTags = true, copyFileList = true)
+        assertNull(RepositoryTags.getInstance(project.get()).index(changeset.environment.cvsRootAsString))
+    }
+
+    @Test
+    @DisplayName("Copy File List reads fresh tags with the display off (two modules)")
+    fun copyFileListReadsFreshTagsOfTwoModules() {
+        settings.update(showTags = false, copyFileList = true)
+
+        val text = perform(taggedChangeset("copy-one"), taggedChangeset("copy-two"))
+
+        assertEquals(
+            "/copy-one/src/App.txt\n/copy-two/src/App.txt\n\n" +
+                "Not tagged $WEEK:\n/copy-one/src/Login.txt\n/copy-one/Main.txt\n/copy-two/src/Login.txt\n/copy-two/Main.txt",
+            text,
+        )
+    }
+
+    @Test
+    @DisplayName("Copy File List keeps its tags when the display is turned off")
+    fun copyFileListKeepsItsTagsWhenTheDisplayIsTurnedOff() {
+        val changeset = taggedChangeset("copy-keep")
+        RepositoryTags.getInstance(project.get()).reload(changeset.environment, "copy-keep").get(120, TimeUnit.SECONDS)
+        // Not among the loaded tags: the text with the display on does not know it.
+        session.server.cvs("rtag", "-r", "1.2", WEEK, "copy-keep/Main.txt")
+
+        val text = perform(changeset, action = CopyFileListAction {
+            settings.update(showTags = false, copyFileList = true)
+            WEEK
+        })
+
+        assertEquals("/copy-keep/src/App.txt\n\nNot tagged $WEEK:\n/copy-keep/src/Login.txt\n/copy-keep/Main.txt", text)
+    }
+
+    private val settings: TeamFeaturesSettings get() = TeamFeaturesSettings.getInstance(project.get())
+
     /**
      * A module [name] with `Main.txt`, `src/App.txt` and `src/Login.txt` checked out into the project's base
      * directory; a first commit edits `Main.txt` and `src/App.txt` (revisions 1.2), a second one `Main.txt` (1.3) and
@@ -183,11 +246,10 @@ class CopyFileListActionTest {
         return event.presentation.isVisible to event.presentation.isEnabled
     }
 
-    /** Runs the action on [changesets] and returns the text it put into the clipboard. */
-    private fun perform(vararg changesets: CvsChangeList): String {
+    /** Runs [action] on [changesets] and returns the text it put into the clipboard. */
+    private fun perform(vararg changesets: CvsChangeList, action: CopyFileListAction = CopyFileListAction { WEEK }): String {
         val clipboard = CopyPasteManager.getInstance()
         clipboard.setContents(StringSelection(MARKER))
-        val action = CopyFileListAction { WEEK }
         runInEdtAndWait { action.actionPerformed(TestActionEvent.createTestEvent(action, context(*changesets))) }
         val deadline = System.currentTimeMillis() + 120_000
         while (System.currentTimeMillis() < deadline) {
