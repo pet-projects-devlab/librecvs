@@ -1,5 +1,7 @@
 package by.devlab.cvs.branches
 
+import by.devlab.cvs.errors.CvsErrorNotifier
+import by.devlab.cvs.errors.CvsErrorPresenter
 import com.intellij.cvsSupport2.cvsExecution.CvsOperationActivity
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -82,13 +84,13 @@ class BranchOperations(private val project: Project) {
                         // An unexpected failure (a bug, an unreadable admin file) is reported, not left to the IDE as
                         // its own error: the roots handled before it may already be on the target.
                         LOG.warn("$title failed", e)
-                        NotificationGroupManager.getInstance().getNotificationGroup("LibreCVS")
-                            .createNotification(
-                                "$title failed: ${e.message ?: e.javaClass.simpleName}. " +
-                                    "Roots handled before the failure may already be changed.",
-                                NotificationType.ERROR,
-                            )
-                            .notify(project)
+                        // No Retry: the state of the roots is unknown.
+                        CvsErrorNotifier.notification(
+                            "",
+                            "$title failed: ${e.message ?: e.javaClass.simpleName}. " +
+                                "Roots handled before the failure may already be changed.",
+                            CvsErrorPresenter.details(e),
+                        ).notify(project)
                     } finally {
                         activity.end()
                     }

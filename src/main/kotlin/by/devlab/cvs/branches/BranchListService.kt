@@ -133,7 +133,7 @@ class BranchListService(
 
     /** The roots whose load is requested or running, and the last load error per root; guarded by [lock]. */
     private val loading = HashSet<Path>()
-    private val errors = HashMap<Path, String>()
+    private val errors = HashMap<Path, CvsRunner.Failure>()
 
     /** The loads submitted and not yet finished; guarded by [lock]. */
     private val pending = ArrayList<Job>()
@@ -148,7 +148,7 @@ class BranchListService(
     fun isLoading(root: Path): Boolean = synchronized(lock) { key(root) in loading }
 
     /** Why the last load of [root]'s list failed, or null when it did not fail. */
-    fun error(root: Path): String? = synchronized(lock) { errors[key(root)] }
+    fun error(root: Path): String? = synchronized(lock) { errors[key(root)]?.text }
 
     /**
      * Loads the lists of [roots] from the server in the background, one root after another; a root whose load is
@@ -195,14 +195,15 @@ class BranchListService(
         publish()
     }
 
-    /** One warning notification naming each of [roots] whose last load failed, by the error's first line, with Retry. */
+    /** One warning notification naming each of [roots] whose last load failed, by the error's first line, with Retry and Show Details. */
     private fun notifyFailures(roots: List<Path>) {
         val failed = synchronized(lock) { roots.mapNotNull { root -> errors[root]?.let { root to it } } }
         if (failed.isEmpty() || disposed || project.isDisposed) return
-        val text = failed.joinToString("\n") { (root, error) -> "${root.fileName}: ${firstLine(error)}" }
-        // Retry loads the same roots again; no Show Details: only the user-oriented text of a load error is kept.
+        val text = failed.joinToString("\n") { (root, error) -> "${root.fileName}: ${firstLine(error.text)}" }
+        val details = CvsRunner.joinDetails(failed.mapNotNull { (root, error) -> error.details?.let { "${root.fileName}" to it } })
+        // Retry loads the same roots again.
         val failedRoots = failed.map { it.first }
-        CvsErrorNotifier.notify(project, "Cannot refresh the CVS branch list", text, type = NotificationType.WARNING) {
+        CvsErrorNotifier.notify(project, "Cannot refresh the CVS branch list", text, details, type = NotificationType.WARNING) {
             if (!disposed && !project.isDisposed) load(failedRoots)
         }
     }
@@ -276,7 +277,7 @@ class BranchListService(
 
     /** Records [error] as the last load error of [root] (test hook). */
     internal fun setError(root: Path, error: String) {
-        synchronized(lock) { errors[key(root)] = error }
+        synchronized(lock) { errors[key(root)] = CvsRunner.Failure(error, null) }
         publish()
     }
 
@@ -292,7 +293,7 @@ class BranchListService(
             // A cancel can also surface as the error of the interrupted connection.
             if (ProgressManager.getInstance().progressIndicator?.isCanceled == true) throw ProcessCanceledException(e)
             LOG.warn("Cannot load the CVS branches of $root", e)
-            synchronized(lock) { errors[root] = e.message ?: e.toString() }
+            synchronized(lock) { errors[root] = CvsRunner.Failure.of(e) }
         } finally {
             synchronized(lock) { loading.remove(root) }
             publish()
@@ -378,7 +379,7 @@ internal object BranchLog {
      */
     fun read(project: Project, root: Path): Result {
         val operation = BranchLogOperation(root)
-        CvsRunner.run(project, CommandCvsHandler("Load CVS branches", operation, true))?.let { throw IllegalStateException(it) }
+        CvsRunner.failure(project, CommandCvsHandler("Load CVS branches", operation, true))?.let { throw CvsFailureException(it) }
         val missingDirs = operation.branches.associateWith { branch ->
             operation.directories.size - operation.directoriesWith[branch].orEmpty().size
         }
