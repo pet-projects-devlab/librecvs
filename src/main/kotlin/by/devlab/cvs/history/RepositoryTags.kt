@@ -145,16 +145,17 @@ class RepositoryTags(private val project: Project) : Disposable {
     }
 
     /**
-     * Reads the tags of every file of [module] on the calling thread, as [reload] does; whether they were read. A
-     * failure is logged and not notified: the caller says itself what an incomplete read means. A cancel of the
-     * current progress indicator ends it with [ProcessCanceledException].
+     * Reads the tags of every file of [module] on the calling thread, also with the display off, and returns them, or null
+     * when they could not be read; while the display is on the views get them too. A failure is logged and not notified:
+     * the caller says itself what an incomplete read means. A cancel of the current progress indicator ends it with
+     * [ProcessCanceledException].
      */
-    fun load(environment: CvsEnvironment, module: String): Boolean = load(environment, module, null) {}
+    fun load(environment: CvsEnvironment, module: String): TagIndex? = load(environment, module, null) {}
 
     /** [indicator] is that of a read for the display, null for another caller's. */
     private fun load(
         environment: CvsEnvironment, module: String, indicator: ProgressIndicator?, onFailure: (CvsRunner.Failure) -> Unit,
-    ): Boolean = try {
+    ): TagIndex? = try {
         read(environment, module, indicator, onFailure)
     } catch (e: ProcessCanceledException) {
         throw e
@@ -166,7 +167,7 @@ class RepositoryTags(private val project: Project) : Disposable {
         if (shownRoot == cvsRoot) LOG.warn("Could not read the tags of $module from $shownRoot", e)
         else LOG.warn("Could not read the tags of $module from $shownRoot\n$details")
         onFailure(CvsRunner.Failure(CvsErrorPresenter.text(e), details))
-        false
+        null
     }
 
     /** Whether the views may show what the read under [indicator] brings: not once the display was turned off. */
@@ -188,8 +189,8 @@ class RepositoryTags(private val project: Project) : Disposable {
 
     private fun read(
         environment: CvsEnvironment, module: String, indicator: ProgressIndicator?, onFailure: (CvsRunner.Failure) -> Unit,
-    ): Boolean {
-        if (project.isDisposed) return false
+    ): TagIndex? {
+        if (project.isDisposed) return null
         val operation = TagsOperation(environment, module)
         val missing = mutableListOf<String>()
         val failure = CvsRunner.failure(project, CommandCvsHandler("Load tags", operation, false), onMessage = { message ->
@@ -199,17 +200,20 @@ class RepositoryTags(private val project: Project) : Disposable {
             val shownRoot = CvsErrorPresenter.rootWithoutPassword(environment.cvsRootAsString)
             LOG.warn("Could not read the tags of $module from $shownRoot: ${failure.text}")
             onFailure(failure)
-            return false
+            return null
         }
         val loaded = TagIndex.build(operation.names)
+        var shown = false
         indices.compute(environment.cvsRootAsString) { _, current ->
             // Checked in here: turning the display off clears the indices after it changed what this check sees.
-            if (wanted(indicator)) (current ?: TagIndex.EMPTY).replacing(module, loaded) else current
+            shown = wanted(indicator)
+            if (shown) (current ?: TagIndex.EMPTY).replacing(module, loaded) else current
         }
+        if (!shown) return loaded
         // The tags are read: a notification of an earlier failure of this read says nothing true any more.
         failures.remove(environment.cvsRootAsString to module)?.expire()
         changed()
-        return true
+        return loaded
     }
 
     /**
