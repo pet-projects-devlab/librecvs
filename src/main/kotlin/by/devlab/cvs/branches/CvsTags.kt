@@ -40,24 +40,24 @@ internal object CvsTags {
      * with `rtag -F -r`, moving it from where it was; without `-B`, so a branch tag is never moved. Returns the CVS
      * error, or null when it succeeded.
      */
-    fun move(project: Project, root: Path, revision: String, tag: String): String? =
+    fun move(project: Project, root: Path, revision: String, tag: String): CvsRunner.Failure? =
         rtag(project, root, "Move merge point", listOf("-F", "-r", revision, tag)) { "NOT MOVING" in it || "Not moving" in it }
 
     /**
      * Deletes the branch tag [branch] from the module of the working copy [root] with `rtag -d -B` (cvs-branch-delete
      * decision 10); a module without the branch prints nothing and succeeds. Returns the CVS error, or null.
      */
-    fun deleteBranch(project: Project, root: Path, branch: String): String? =
+    fun deleteBranch(project: Project, root: Path, branch: String): CvsRunner.Failure? =
         rtag(project, root, "Delete branch", listOf("-d", "-B", branch))
 
     /** Deletes the plain tag [tag] from the module of the working copy [root] with `rtag -d`; the CVS error, or null. */
-    fun deleteTag(project: Project, root: Path, tag: String): String? =
+    fun deleteTag(project: Project, root: Path, tag: String): CvsRunner.Failure? =
         rtag(project, root, "Delete tag", listOf("-d", tag))
 
     /**
      * Runs `rtag <arguments> <module>` on the module of the working copy [root]. Returns the CVS error, the server's
      * "cannot find module" message, or a message [isError] accepts (a command that did not run is a CVS error of
-     * [CvsRunner.run]); null on success.
+     * [CvsRunner.failure]); null on success.
      */
     private fun rtag(
         project: Project,
@@ -65,15 +65,15 @@ internal object CvsTags {
         title: String,
         arguments: List<String>,
         isError: (String) -> Boolean = { false },
-    ): String? {
-        val dir = directory(root) ?: return "cannot find $root"
+    ): CvsRunner.Failure? {
+        val dir = directory(root) ?: return CvsRunner.Failure("cannot find $root", null)
         val settings = CvsEntriesManager.getInstance().getCvsConnectionSettingsFor(dir)
         val module = CvsEntriesManager.getInstance().getRepositoryFor(dir)?.trim()?.takeIf { it.isNotEmpty() }
-            ?: return "$root has no CVS/Repository"
+            ?: return CvsRunner.Failure("$root has no CVS/Repository", null)
         val operation = RtagOperation(settings, arguments + modulePath(settings, module))
         val messages = ArrayList<String>()
-        val error = CvsRunner.run(project, CommandCvsHandler(title, operation, false)) { messages += it }
-        return error ?: messages.firstOrNull { CANNOT_FIND.matches(it.trim()) || isError(it) }
+        val error = CvsRunner.failure(project, CommandCvsHandler(title, operation, false)) { messages += it }
+        return error ?: messages.firstOrNull { CANNOT_FIND.matches(it.trim()) || isError(it) }?.let { CvsRunner.Failure(it, it) }
     }
 
     /**
@@ -81,11 +81,11 @@ internal object CvsTags {
      * revision), from a header-only `log` of the root. Throws on a CVS error.
      */
     fun revisions(project: Project, root: Path, tags: Set<String>): Map<String, Map<String, String>> {
-        val dir = directory(root) ?: throw IllegalStateException("cannot find $root")
+        val dir = directory(root) ?: throw failed("cannot find $root")
         val settings = CvsEntriesManager.getInstance().getCvsConnectionSettingsFor(dir)
         val module = CvsEntriesManager.getInstance().getRepositoryFor(dir)?.trim().orEmpty()
         val operation = TagLogOperation(root, settings.repository.orEmpty(), module, tags)
-        CvsRunner.run(project, CommandCvsHandler("Read merge points", operation, true))?.let { throw IllegalStateException(it) }
+        CvsRunner.failure(project, CommandCvsHandler("Read merge points", operation, true))?.let { throw CvsFailureException(it) }
         return tags.associateWith { operation.found[it].orEmpty() }
     }
 
@@ -95,21 +95,24 @@ internal object CvsTags {
      * when the command did not run).
      */
     fun branchLog(project: Project, root: Path, branch: String): List<LogInformation> {
-        val dir = directory(root) ?: throw IllegalStateException("cannot find $root")
+        val dir = directory(root) ?: throw failed("cannot find $root")
         val settings = CvsEntriesManager.getInstance().getCvsConnectionSettingsFor(dir)
         val module = CvsEntriesManager.getInstance().getRepositoryFor(dir)?.trim()?.takeIf { it.isNotEmpty() }
-            ?: throw IllegalStateException("$root has no CVS/Repository")
+            ?: throw failed("$root has no CVS/Repository")
         val path = modulePath(settings, module)
         val operation = RlogOperation(settings, listOf("-r$branch", path))
         val messages = ArrayList<String>()
-        val error = CvsRunner.run(
+        val error = CvsRunner.failure(
             project, CommandCvsHandler("Read branch $branch", operation, true),
             // A file without the branch is not an error: `cvs rlog: warning: no revision `BR' in `…,v'`.
             ignored = { NO_REVISION in it },
         ) { messages += it }
-        (error ?: messages.firstOrNull { CANNOT_FIND.matches(it.trim()) })?.let { throw IllegalStateException(it) }
+        (error ?: messages.firstOrNull { CANNOT_FIND.matches(it.trim()) }?.let { CvsRunner.Failure(it, it) })?.let { throw CvsFailureException(it) }
         return operation.files
     }
+
+    /** A failure found in the working copy: there is no technical text beyond [text]. */
+    private fun failed(text: String) = CvsFailureException(CvsRunner.Failure(text, null))
 
     /** cvs 1.11 on a file without the branch asked for. */
     private val NO_REVISION = Regex("""warning: no revision `.*' in `""")

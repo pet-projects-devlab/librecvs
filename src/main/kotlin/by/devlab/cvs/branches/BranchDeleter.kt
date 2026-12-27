@@ -77,6 +77,13 @@ class BranchDeleter(private val project: Project, private val prompts: BranchPro
         val steps = plan(branch, roots)
         val deleted = ArrayList<String>()
         val failed = ArrayList<Pair<String, String>>()
+        val details = ArrayList<Pair<String, String>>()
+        val retryable = ArrayList<Path>()
+        fun fail(step: Step, failure: CvsRunner.Failure) {
+            failed += step.name to failure.text
+            failure.details?.let { details += step.name to it }
+            retryable.add(step.root)
+        }
         val skipped = steps.mapNotNull { step -> step.skip?.let { step.name to it } }
         // The server is read before any question; a root that cannot be read is not deleted in (decision 11).
         val analysed = LinkedHashMap<Step, Analysis>()
@@ -85,7 +92,7 @@ class BranchDeleter(private val project: Project, private val prompts: BranchPro
                 analysed[step] = analyse(step.root, branch)
             } catch (e: Exception) {
                 if (e is ControlFlowException) throw e
-                failed += step.name to (e.message ?: e.toString())
+                fail(step, CvsRunner.Failure.of(e))
             }
         }
         if (analysed.isNotEmpty()) {
@@ -103,12 +110,16 @@ class BranchDeleter(private val project: Project, private val prompts: BranchPro
             // The branch tag first: when it fails, none of the root's tags is touched (decision 10).
             val error = guarded { CvsTags.deleteBranch(project, step.root, branch) }
             if (error != null) {
-                failed += step.name to error
+                fail(step, error)
                 failedRoots.add(normalized(step.root))
                 continue
             }
             for (tag in analysis.tags) {
-                guarded { CvsTags.deleteTag(project, step.root, tag) }?.let { notes += "${step.name}: cannot delete $tag: $it" }
+                // The branch left the list, so no Retry: a run again would skip the root.
+                guarded { CvsTags.deleteTag(project, step.root, tag) }?.let { failure ->
+                    notes += "${step.name}: cannot delete $tag: ${failure.text}"
+                    failure.details?.let { details += "${step.name}: $tag" to it }
+                }
             }
             done.add(step.root)
             deleted += step.name
@@ -117,17 +128,18 @@ class BranchDeleter(private val project: Project, private val prompts: BranchPro
         done.forEach { forgetBranch(it, branch, failedRoots) }
         val report = BranchReport(
             "Delete branch $branch", deleted, skipped, emptyList(), failed, switchedLabel = "Deleted", notes = notes,
+            details = details, retry = if (retryable.isEmpty()) null else ({ start(branch, retryable) }),
         )
         CvsRunner.notify(project, report)
         return report
     }
 
-    /** Runs [rtag] and returns its error, or the message of what it threw; control-flow exceptions end the operation. */
-    private fun guarded(rtag: () -> String?): String? = try {
+    /** Runs [rtag] and returns its failure, or that of what it threw; control-flow exceptions end the operation. */
+    private fun guarded(rtag: () -> CvsRunner.Failure?): CvsRunner.Failure? = try {
         rtag()
     } catch (e: Exception) {
         if (e is ControlFlowException) throw e
-        e.message ?: e.toString()
+        CvsRunner.Failure.of(e)
     }
 
     /** Deletes [branch] in a background task as the project's branch operation (decision 9). */

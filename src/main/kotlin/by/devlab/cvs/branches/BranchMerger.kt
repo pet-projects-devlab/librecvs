@@ -151,7 +151,7 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
         try {
             // The snapshot first (decision 3): it marks exactly what this merge brings, even if the source moves on.
             CvsTags.move(project, root, if (source is SwitchTarget.Branch) source.name else "HEAD", merging)
-                ?.let { return RootResult(it) }
+                ?.let { return RootResult(it.text) }
             // One log tells whether the root was merged before and which revisions the snapshot marks (decisions 11, 14).
             val tags = CvsTags.revisions(project, root, setOf(merging, merged))
             val snapshot = tags[merging].orEmpty()

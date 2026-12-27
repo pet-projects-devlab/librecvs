@@ -166,7 +166,7 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
                 // not see (a new directory), which carry the snapshot afterwards.
                 merge.snapshot.any { (path, revision) -> now[path] != revision } ->
                     "snapshot ${merge.mergingTag} was moved by another merge; ${merge.mergedTag} was not moved (use Forget Merge, then merge again)"
-                else -> CvsTags.move(project, root, merge.mergingTag, merge.mergedTag)
+                else -> CvsTags.move(project, root, merge.mergingTag, merge.mergedTag)?.text
             }
         } catch (e: Exception) {
             if (e is ControlFlowException) throw e
