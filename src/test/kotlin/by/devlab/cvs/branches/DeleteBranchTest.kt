@@ -476,6 +476,76 @@ class DeleteBranchTest {
         assertNull(tag(a, ONE, "BR_FIX"))
     }
 
+    // Capability error-reporting: Retry and Show Details of Delete Branch (branch-errors-retry-details).
+    @Test
+    @DisplayName("Leftover merge-point tag is in the details")
+    fun leftoverMergePointTagIsInTheDetails() {
+        val (a, _) = roots("leftover", emptyList())
+        session.branch("${module(a)}/$ONE", "BR_FIX")
+        session.tag(module(a), "BR_FIX_MERGED_TRUNK", "HEAD")
+        lists().set(a, listOf("BR_FIX"), System.currentTimeMillis())
+        // cvs 1.11 aborts at a file whose lock file exists already; dir/two.txt has only the merge-point tag.
+        Files.writeString(session.server.repositoryFile("${module(a)}/dir/,two.txt,"), "")
+
+        val (report, notification) = BranchFixtures.notified(project.get()) { deleter().delete("BR_FIX", listOf(a)) }
+
+        println(report?.text())
+        assertNull(tag(a, ONE, "BR_FIX"), "the branch is deleted")
+        assertEquals(listOf(name(a)), report!!.switched)
+        assertEquals(listOf("Show Details"), BranchFixtures.actions(notification))
+        val details = BranchFixtures.details(notification)
+        println(details)
+        assertTrue(details.startsWith("${name(a)}: BR_FIX_MERGED_TRUNK:\n"), details)
+        assertTrue("could not open lock file" in details, details)
+    }
+
+    @Test
+    @DisplayName("Retry deletes the branch in the failed root")
+    fun retryDeletesTheBranchInTheFailedRoot() {
+        val (a, b) = roots("retry", listOf("BR_FIX"))
+        BranchFixtures.unreachable(a)
+        val (_, failed) = BranchFixtures.notified(project.get()) { deleter().delete("BR_FIX", listOf(a, b)) }
+        assertNull(tag(b, ONE, "BR_FIX"))
+        assertNotNull(tag(a, ONE, "BR_FIX"))
+        assertEquals(listOf("Retry", "Show Details"), BranchFixtures.actions(failed))
+        prompts.asked.clear()
+        BranchFixtures.reachable(a)
+
+        BranchFixtures.retried(project.get(), failed)
+
+        println(prompts.asked)
+        assertAskedAgainFor(a)
+        assertNull(tag(a, ONE, "BR_FIX"))
+    }
+
+    // Review focus: Retry runs for the failed path, not for the name two roots share.
+    @Test
+    @DisplayName("Retry of one of two same-named roots")
+    fun retryOfOneOfTwoSameNamedRoots() {
+        val (a, b) = roots("retry-alike", listOf("BR_FIX"))
+        val twin = session.checkout("alice", module(a), session.newDirectory("retry-alike-twin"))
+        BranchFixtures.mapToCvs(project.get(), a, b, twin)
+        refreshed(project.get())
+        lists().set(twin, listOf("BR_FIX"), System.currentTimeMillis())
+        BranchFixtures.unreachable(a)
+        val (_, failed) = BranchFixtures.notified(project.get()) { deleter().delete("BR_FIX", listOf(a, twin)) }
+        prompts.asked.clear()
+        BranchFixtures.reachable(a)
+
+        BranchFixtures.retried(project.get(), failed)
+
+        println(prompts.asked)
+        assertAskedAgainFor(a)
+        assertFalse("BR_FIX" in lists().list(a)!!.branches)
+    }
+
+    /** Both confirmations were asked, for [root] only: a root that no longer has the branch would be listed as skipped. */
+    private fun assertAskedAgainFor(root: Path) {
+        assertEquals(2, prompts.asked.size, "${prompts.asked}")
+        assertTrue(prompts.asked[0].startsWith("delete BR_FIX: unmerged {${name(root)}=0}, skipped [], failed []"), prompts.asked[0])
+        assertTrue(prompts.asked[1].startsWith("delete BR_FIX irreversibly"), prompts.asked[1])
+    }
+
     private fun lists() = BranchListService.getInstance(project.get())
 
     private fun text(root: Path, file: String): String = TestData.text(root.resolve(file), Charsets.UTF_8)
