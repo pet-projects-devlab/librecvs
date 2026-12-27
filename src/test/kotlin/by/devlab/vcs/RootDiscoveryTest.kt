@@ -19,18 +19,25 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vcs.ProjectLevelVcsManager
 import com.intellij.openapi.vcs.VcsDirectoryMapping
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.junit5.fixture.moduleFixture
 import com.intellij.testFramework.junit5.fixture.projectFixture
 import com.intellij.testFramework.junit5.fixture.tempPathFixture
 import com.intellij.testFramework.runInEdtAndWait
+import com.intellij.util.concurrency.AppExecutorUtil
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import java.util.logging.Handler
 import java.util.logging.Level
 import java.util.logging.LogRecord
@@ -56,6 +63,7 @@ class RootDiscoveryTest {
     private val disposable = Disposer.newDisposable()
     private val probe = DiscoveryProbe({ project.get() }, disposable)
     private val retries: MutableList<Pair<Runnable, Long>> = Collections.synchronizedList(ArrayList())
+    private val timers: MutableList<Future<*>> = Collections.synchronizedList(ArrayList())
     private val unreadable: MutableSet<Path> = Collections.synchronizedSet(HashSet())
     private val warnings: MutableList<String> = Collections.synchronizedList(ArrayList())
 
@@ -381,6 +389,47 @@ class RootDiscoveryTest {
 
         assertEquals(listOf(10_000L, 10_000L), retries.map { it.second })
         assertEquals(2, probe.walks.size)
+        assertEquals(listOf(true, true), timers.map { it.isCancelled },
+                     "A mapping change or deactivation cancels a pending retry")
+    }
+
+    @Test
+    @DisplayName("A mapping change or deactivation cancels a pending retry (back to mappings already discovered)")
+    fun goingBackToDiscoveredMappingsCancelsAPendingRetry() {
+        val (top, extra) = topAndBrokenExtra()
+        probe.setMappings(cvsMapping(top) + cvsMapping(extra))
+        awaitRetries(1)
+
+        probe.setMappings(cvsMapping(top))
+        repeat(5) { probe.pump() }
+
+        assertTrue(timers.single().isCancelled)
+        probe.setMappings(cvsMapping(top) + cvsMapping(extra))
+        awaitRetries(2)
+        assertEquals(listOf(10_000L, 10_000L), retries.map { it.second })
+    }
+
+    @Test
+    @DisplayName("Closing the project cancels a pending retry")
+    fun closingTheProjectCancelsAPendingRetry() {
+        val (top, extra) = topAndBrokenExtra()
+        // The IDE's own scheduler, whose queue would keep the closed project in memory until the delay has passed.
+        probe.discovery().setRetrySchedulerForTests({ task, _ ->
+            AppExecutorUtil.getAppScheduledExecutorService().schedule(task, 10, TimeUnit.MINUTES).also { timers.add(it) }
+        }, disposable)
+        probe.setMappings(cvsMapping(top) + cvsMapping(extra))
+        probe.awaitUntil("a scheduled retry") { timers.isNotEmpty() }
+        val timer = timers.single()
+        try {
+            assertFalse(timer.isCancelled)
+
+            runInEdtAndWait { PlatformTestUtil.forceCloseProjectWithoutSaving(project()) }
+
+            assertTrue(timer.isCancelled)
+        }
+        finally {
+            timer.cancel(false)
+        }
     }
 
     /** Requirement "Discovery updates its progress text at a bounded rate", on the walk's progress callback. */
@@ -467,7 +516,12 @@ class RootDiscoveryTest {
         FakeWorkingCopy.track(extra, workingCopy(extra.resolve("lib"), otherRepository))
         unreadable.add(real(extra.resolve("broken").createDirectories()))
         probe.startWith(cvsMapping(top))
-        probe.discovery().setRetrySchedulerForTests({ task, delay -> retries.add(task to delay) }, disposable)
+        probe.discovery().setRetrySchedulerForTests({ task, delay ->
+            CompletableFuture<Unit>().also {
+                timers.add(it)
+                retries.add(task to delay)
+            }
+        }, disposable)
         probe.discovery().setUnreadableForTests({ path -> runCatching { real(path) }.getOrNull() in unreadable }, disposable)
         val logger = java.util.logging.Logger.getLogger("#" + CvsRootDiscovery::class.java.name)
         val handler = object : Handler() {

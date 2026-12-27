@@ -34,6 +34,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -63,6 +64,7 @@ public final class CvsRootDiscovery {
   private int myFailures;
   private boolean myRetryDelayed;
   private long myRetryToken;
+  private volatile Future<?> myRetryTimer;
   private List<Path> myPublishedRoots = List.of();
   private List<Path> myNewRoots = List.of();
   private MessageBusConnection myConnection;
@@ -72,9 +74,9 @@ public final class CvsRootDiscovery {
     (task, delayMillis) -> AppExecutorUtil.getAppScheduledExecutorService().schedule(task, delayMillis, TimeUnit.MILLISECONDS);
   private volatile Predicate<Path> myUnreadable = path -> false;
 
-  /** LibreCVS upstream-patch: runs a retry of a failed discovery after a delay (design decision 12). */
+  /** LibreCVS upstream-patch: runs a retry of a failed discovery after a delay; the returned future cancels it. */
   public interface RetryScheduler {
-    void schedule(@NotNull Runnable task, long delayMillis);
+    @NotNull Future<?> schedule(@NotNull Runnable task, long delayMillis);
   }
 
   /** LibreCVS upstream-patch: what a discovery did, for tests (design decision 18). */
@@ -136,6 +138,8 @@ public final class CvsRootDiscovery {
       myNewRoots = List.of();
       final long generation = ++myGeneration;
       myActivation = Disposer.newDisposable(myProject, "CVS root discovery");
+      // LibreCVS upstream-patch: a pending timer would keep the closed project in memory until it fires.
+      Disposer.register(myActivation, this::cancelRetryTimer);
       myWaitingForIdle = false;
       // LibreCVS upstream-patch: requests made while CVS commands run are handled once the last one has ended.
       CvsOperationActivity.getInstance(myProject).addIdleListener(() -> ApplicationManager.getApplication().invokeLater(() -> {
@@ -196,6 +200,8 @@ public final class CvsRootDiscovery {
     ProjectLevelVcsManager manager = ProjectLevelVcsManager.getInstance(myProject);
     List<VcsDirectoryMapping> mappings = List.copyOf(manager.getDirectoryMappings());
     Input input = new Input(mappings, mappingPaths(mappings));
+    // LibreCVS upstream-patch: also when the new input needs no walk, so that the retry of the old one is dropped.
+    if (!input.equals(myRetryInput)) resetRetries(input);
     if (input.equals(myCompleted)) {
       // The platform's root refresh after setDirectoryMappings may finish later; the mapping event it sends marks the
       // newly published roots dirty once more. Content-root events do not, so a project sync does not re-mark them.
@@ -203,7 +209,6 @@ public final class CvsRootDiscovery {
       return;
     }
     if (input.equals(mySuppressed)) return;
-    if (!input.equals(myRetryInput)) resetRetries(input);
     if (myRetryDelayed) return;
     if (input.containers().isEmpty()) return;
     if (CvsOperationActivity.getInstance(myProject).isBusy()) {
@@ -358,6 +363,14 @@ public final class CvsRootDiscovery {
     myFailures = 0;
     myRetryDelayed = false;
     ++myRetryToken;
+    cancelRetryTimer();
+  }
+
+  /** LibreCVS upstream-patch: takes a pending delayed retry out of the scheduler, which otherwise refers to the project. */
+  private void cancelRetryTimer() {
+    Future<?> timer = myRetryTimer;
+    myRetryTimer = null;
+    if (timer != null) timer.cancel(false);
   }
 
   /**
@@ -384,7 +397,7 @@ public final class CvsRootDiscovery {
         LOG.info("CVS root discovery failed; retrying in " + decision.delayMillis() / 1000 + " s", error);
         myRetryDelayed = true;
         long token = myRetryToken;
-        myRetryScheduler.schedule(() -> ApplicationManager.getApplication().invokeLater(() -> {
+        myRetryTimer = myRetryScheduler.schedule(() -> ApplicationManager.getApplication().invokeLater(() -> {
           // A timer that fires after deactivation or a change of the mappings or content roots is dropped.
           if (token != myRetryToken || !isCurrent(generation) || !input.equals(currentInput())) return;
           myRetryDelayed = false;
