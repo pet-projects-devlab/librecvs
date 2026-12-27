@@ -103,7 +103,7 @@ class TeamFeaturesSettingsTest {
 
     /** Runs [test] on the project's CVS settings page and its two switches by their texts. */
     private fun onPage(test: (Configurable, Map<String, JCheckBox>) -> Unit) = runInEdtAndWait {
-        val page = CvsVcs2.getInstance(project.get()).configurable
+        val page = checkNotNull(CvsVcs2.getInstance(project.get()).configurable)
         val component = checkNotNull(page.createComponent())
         try {
             val checkboxes = UIUtil.findComponentsOfType(component, JCheckBox::class.java).associateBy { it.text }

@@ -15,6 +15,7 @@
  */
 package com.intellij.cvsSupport2.config.ui;
 
+import by.devlab.cvs.team.TeamFeaturesSettings;
 import com.intellij.cvsSupport2.config.CvsApplicationLevelConfiguration;
 import com.intellij.cvsSupport2.config.CvsConfiguration;
 import com.intellij.cvsSupport2.config.CvsRootConfiguration;
@@ -53,7 +54,13 @@ public class CvsConfigurationPanel {
   private JRadioButton myShowDialogOnMergedWithConflict;
   private final JRadioButton[] myOnFileMergedWithConflictGroup;
 
+  // LibreCVS upstream-patch: the "Team workflow" group (team-features).
+  private JCheckBox myShowTags;
+  private JCheckBox myCopyFileList;
+  private final TeamFeaturesSettings myTeamFeatures;
+
   public CvsConfigurationPanel(final Project project) {
+    myTeamFeatures = TeamFeaturesSettings.getInstance(project);
     myOnFileMergedWithConflictGroup = new JRadioButton[]{
       myShowDialogOnMergedWithConflict,
       myGetLatestVersionOnMergedWithConflict,
@@ -92,6 +99,9 @@ public class CvsConfigurationPanel {
     myShowOutput.setSelected(config.SHOW_OUTPUT);
     myMakeNewFilesReadOnly.setSelected(config.MAKE_NEW_FILES_READONLY);
     myOnFileMergedWithConflictGroup[config.SHOW_CORRUPTED_PROJECT_FILES].setSelected(true);
+    // LibreCVS upstream-patch: the "Team workflow" group (team-features).
+    myShowTags.setSelected(myTeamFeatures.getShowTags());
+    myCopyFileList.setSelected(myTeamFeatures.getCopyFileList());
 
     myDefaultTextFileKeywordSubstitution.removeAllItems();
     for (final KeywordSubstitutionWrapper keywordSubstitution : KeywordSubstitutionWrapper.values()) {
@@ -118,6 +128,8 @@ public class CvsConfigurationPanel {
 
     config.SHOW_OUTPUT = myShowOutput.isSelected();
     config.SHOW_CORRUPTED_PROJECT_FILES = getSelected(myOnFileMergedWithConflictGroup);
+    // LibreCVS upstream-patch: the "Team workflow" group (team-features).
+    myTeamFeatures.update(myShowTags.isSelected(), myCopyFileList.isSelected());
   }
 
   private String selectedSubstitution() {
@@ -130,7 +142,10 @@ public class CvsConfigurationPanel {
            && config.MAKE_NEW_FILES_READONLY == myMakeNewFilesReadOnly.isSelected()
            && config.SHOW_OUTPUT == myShowOutput.isSelected()
            && config.SHOW_CORRUPTED_PROJECT_FILES == getSelected(myOnFileMergedWithConflictGroup)
-           && config.DEFAULT_TEXT_FILE_SUBSTITUTION.equals(selectedSubstitution());
+           && config.DEFAULT_TEXT_FILE_SUBSTITUTION.equals(selectedSubstitution())
+           // LibreCVS upstream-patch: the "Team workflow" group (team-features).
+           && myTeamFeatures.getShowTags() == myShowTags.isSelected()
+           && myTeamFeatures.getCopyFileList() == myCopyFileList.isSelected();
   }
 
   public JComponent getPanel() {
