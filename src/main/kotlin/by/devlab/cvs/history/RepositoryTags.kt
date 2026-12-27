@@ -253,6 +253,7 @@ class RepositoryTags(private val project: Project) : Disposable {
     }
 
     override fun dispose() {
+        running.forEach { it.cancel() }
         listeners.clear()
     }
 
