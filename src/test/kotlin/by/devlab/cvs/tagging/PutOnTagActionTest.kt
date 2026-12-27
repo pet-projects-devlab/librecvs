@@ -3,12 +3,14 @@ package by.devlab.cvs.tagging
 import by.devlab.cvs.errors.CvsErrorPresenter
 import by.devlab.cvs.CvsTestSession
 import by.devlab.cvs.TestData
+import by.devlab.cvs.team.TeamFeaturesSettings
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.notification.Notifications
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vcs.VcsDataKeys
@@ -32,8 +34,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Capability changeset-tagging, requirements "Put on Tag is offered for one trunk commit" and "The result of
- * tagging is reported" (design decisions 4, 11, 12, 18, 20, 21, 22): the action runs against changesets loaded
+ * Capability changeset-tagging, requirements "Put on Tag is offered for one trunk commit", "Put on Tag follows
+ * its switch" and "The result of tagging is reported" (design decisions 4, 11, 12, 18, 20, 21, 22): the action runs against changesets loaded
  * from the throwaway server, with the dialog replaced by a fixed answer.
  */
 @TestApplication
@@ -49,7 +51,7 @@ class PutOnTagActionTest {
 
     @Test
     @DisplayName(
-        "Action enabled for one trunk changeset; Action enabled for a trunk changeset that became a branch point; " +
+        "Put on Tag hidden when its switch is off; Action enabled for one trunk changeset; Action enabled for a trunk changeset that became a branch point; " +
             "Action disabled for several changesets; Action disabled for a branch changeset"
     )
     fun actionEnablement() {
@@ -63,6 +65,12 @@ class PutOnTagActionTest {
         val first = changeset(copy, "first edit")
         val branchPoint = changeset(copy, "trunk edit")
 
+        scenario("Put on Tag hidden when its switch is off") {
+            TeamFeaturesSettings.getInstance(project.get()).update(putOnTag = false)
+            assertFalse(presentation(first).isVisible)
+            TeamFeaturesSettings.getInstance(project.get()).update(putOnTag = true)
+            assertTrue(enabled(first))
+        }
         scenario("Action enabled for one trunk changeset") {
             assertTrue(enabled(first))
         }
@@ -169,14 +177,17 @@ class PutOnTagActionTest {
         session.changesets(project.get(), copy).single { it.comment.trim() == message }
 
     /** Whether the action is enabled with [changesets] selected in the Repository view. */
-    private fun enabled(vararg changesets: CommittedChangeList): Boolean {
+    private fun enabled(vararg changesets: CommittedChangeList): Boolean = presentation(*changesets).isEnabledAndVisible
+
+    /** The action's presentation after an update with [changesets] selected in the Repository view. */
+    private fun presentation(vararg changesets: CommittedChangeList): Presentation {
         val context = SimpleDataContext.builder()
             .add(CommonDataKeys.PROJECT, project.get())
             .add(VcsDataKeys.CHANGE_LISTS, arrayOf(*changesets))
             .build()
         val event = TestActionEvent.createTestEvent(PutOnTagAction(), context)
         PutOnTagAction().update(event)
-        return event.presentation.isEnabledAndVisible
+        return event.presentation
     }
 
     /** Runs the action on [changeset] with the dialog answering [request]; returns the notification it shows. */
