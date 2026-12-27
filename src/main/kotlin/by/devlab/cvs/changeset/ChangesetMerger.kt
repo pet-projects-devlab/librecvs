@@ -116,6 +116,12 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
         val merged = ArrayList<String>()
         var conflicts = Conflicts()
         val failed = ArrayList<Pair<String, String>>()
+        val details = ArrayList<Pair<String, String>>()
+        fun fail(name: String, failure: CvsRunner.Failure) {
+            failed += name to failure.text
+            failure.details?.let { details += name to it }
+        }
+        val retryable = ArrayList<Path>()
         val headUpdated = ArrayList<String>()
         val notChanged = ArrayList<String>()
         // A cancel ends the loop in the report, like a cancelled branch merge: the root it interrupted may be partly
@@ -137,9 +143,11 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
                     CvsRunner.refresh(project, plan.root)
                 }
                 current = null
-                failed += result.failedFiles
+                result.failedFiles.forEach { (file, failure) -> fail(file, failure) }
                 if (result.rootError != null) {
-                    failed += plan.name to result.rootError
+                    fail(plan.name, result.rootError)
+                    // No join ran in it, so a run again merges nothing twice; a failed file alone offers no Retry.
+                    retryable.add(plan.root)
                     continue
                 }
                 if (result.applied) merged += plan.name
@@ -163,6 +171,7 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
             title(changeset, direction), merged, skipped, conflicts.names, failed,
             switchedLabel = if (direction == Direction.MERGE) "Merged" else "Undone", notes = notes,
             conflictFiles = conflicts.files, binaryConflictFiles = conflicts.binary, cancelled = cancelled, replaced = conflicts.replaced,
+            details = details, retry = if (retryable.isEmpty()) null else ({ start(changeset, direction, retryable) }),
         )
         CvsRunner.notify(project, report)
         return report
@@ -176,9 +185,9 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
 
     /** What one root's joins did. */
     private class RootResult(
-        val rootError: String? = null,
+        val rootError: CvsRunner.Failure? = null,
         val applied: Boolean = false,
-        val failedFiles: List<Pair<String, String>> = emptyList(),
+        val failedFiles: List<Pair<String, CvsRunner.Failure>> = emptyList(),
         val conflicts: Conflicts = Conflicts(),
         val headUpdated: List<String> = emptyList(),
         val notChanged: List<String> = emptyList(),
@@ -192,7 +201,7 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
     private fun mergeRoot(plan: RootPlan, modified: Set<Path>, joined: AtomicBoolean): RootResult {
         var applied = false
         var ran = false
-        val failedFiles = ArrayList<Pair<String, String>>()
+        val failedFiles = ArrayList<Pair<String, CvsRunner.Failure>>()
         var conflicts = Conflicts()
         val headUpdated = ArrayList<String>()
         val notChanged = ArrayList<String>()
@@ -202,7 +211,7 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
             val before = entry(step.file)
             // javacvs would overwrite an unversioned local file the join creates; cvs 1.11 refuses (decision 19).
             if (before == null && Files.exists(step.file)) {
-                failedFiles += step.name to inTheWay(step.file.fileName.toString())
+                failedFiles += step.name to CvsRunner.Failure(inTheWay(step.file.fileName.toString()), null)
                 continue
             }
             val messages = ArrayList<String>()
@@ -246,10 +255,10 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
     }
 
     /**
-     * `update -kk -j a [-j b]` of the one file of [step] (decision 3); the CVS error, or null. [started] counts the CVS
+     * `update -kk -j a [-j b]` of the one file of [step] (decision 3); the CVS failure, or null. [started] counts the CVS
      * commands that started.
      */
-    private fun join(step: FileStep, updated: UpdatedFiles, messages: MutableList<String>, started: AtomicInteger): String? {
+    private fun join(step: FileStep, updated: UpdatedFiles, messages: MutableList<String>, started: AtomicInteger): CvsRunner.Failure? {
         val readOnly = CvsConfiguration.getInstance(project).MAKE_NEW_FILES_READONLY
         val settings = FileUpdateSettings(step.join.first, step.join.second, KeywordSubstitution.KEYWORD_COMPRESSION, readOnly)
         val handler = CommandCvsHandler.createUpdateHandler(arrayOf(VcsUtil.getFilePath(step.file.toFile(), false)), settings, project, updated)
@@ -261,7 +270,7 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
             }
         })
         // Only CVS's own lines: the tagged-text (MT) lines of a file update are not messages.
-        return CvsRunner.run(project, handler, onMessage = { line -> line.trim().takeUnless { TAGGED_TEXT.matches(it) }?.let { messages += it } })
+        return CvsRunner.failure(project, handler, onMessage = { line -> line.trim().takeUnless { TAGGED_TEXT.matches(it) }?.let { messages += it } })
     }
 
     /** [file]'s `CVS/Entries` entry read from disk, or null. */
