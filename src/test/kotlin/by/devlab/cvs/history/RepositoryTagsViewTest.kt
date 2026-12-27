@@ -7,14 +7,17 @@ import com.intellij.cvsSupport2.config.CvsApplicationLevelConfiguration
 import com.intellij.openapi.actionSystem.ActionGroup
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.AnAction
+import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.actionSystem.Presentation
+import com.intellij.openapi.actionSystem.ex.AnActionListener
 import com.intellij.openapi.actionSystem.ex.CustomComponentAction
 import com.intellij.openapi.actionSystem.impl.ActionToolbarImpl
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vcs.FileStatus
 import com.intellij.openapi.vcs.ProjectLevelVcsManager
+import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.openapi.vcs.VcsDirectoryMapping
 import com.intellij.openapi.vcs.changes.Change
 import com.intellij.openapi.vcs.changes.ChangesUtil
@@ -27,6 +30,7 @@ import com.intellij.openapi.vcs.changes.committed.CommittedChangesFilterKey
 import com.intellij.openapi.vcs.changes.committed.CommittedChangesTreeBrowser
 import com.intellij.openapi.vcs.changes.committed.DecoratorManager
 import com.intellij.openapi.vcs.changes.committed.ProjectCommittedChangesPanel
+import com.intellij.openapi.vcs.changes.issueLinks.TreeLinkMouseListener
 import com.intellij.openapi.vcs.changes.ui.ChangesTree
 import com.intellij.openapi.vcs.changes.ui.VcsTreeModelData
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -35,12 +39,14 @@ import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.junit5.fixture.projectFixture
 import com.intellij.testFramework.junit5.fixture.tempPathFixture
 import com.intellij.testFramework.runInEdtAndWait
+import com.intellij.ui.Graphics2DDelegate
 import com.intellij.ui.JBColor
 import com.intellij.ui.PopupHandler
 import com.intellij.ui.SearchTextField
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.tree.TreeUtil
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -48,7 +54,12 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.awt.BorderLayout
 import java.awt.Component
+import java.awt.Cursor
+import java.awt.Graphics
+import java.awt.Graphics2D
 import java.awt.Rectangle
+import java.awt.event.MouseEvent
+import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -59,6 +70,7 @@ import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
+import javax.swing.tree.TreePath
 
 /**
  * Capability repository-tags, requirements "Tags column" and "Changed files show the tags of their revision" (design
@@ -336,6 +348,119 @@ class RepositoryTagsViewTest {
         }
     }
 
+    @Test
+    @DisplayName("Long comment is cut before the committer")
+    fun longCommentIsCutBeforeTheCommitter() = onRows(LONG) { view, rows ->
+        for (width in listOf(1600, 1000, 800, 500)) {
+            view.showRows(width) { drawn ->
+                assertCommitterReadable(drawn, width)
+                for ((label, row) in rows.zip(drawn)) {
+                    assertTrue(row.before.startsWith(label), "width $width: $row")
+                    val comment = row.before.removePrefix(label).trim()
+                    assertTrue(comment.endsWith(" more…"), "width $width: $row")
+                    assertTrue(row.texts.single { it.text == "more…" }.end <= row.committer.start - 2, "width $width: a gap in $row")
+                    assertTrue(LONG.startsWith(comment.removeSuffix("more…").trim() + " "), "width $width: $row")
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Short comment is shown in full")
+    fun shortCommentIsShownInFull() = onRows("short fix") { view, rows ->
+        for (width in listOf(1600, 800)) {
+            view.showRows(width) { drawn ->
+                assertCommitterReadable(drawn, width)
+                assertEquals(rows.map { it + "short fix" }, drawn.map { it.before }, "width $width")
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Row without room for the comment")
+    fun rowWithoutRoomForTheComment() = onRows("w".repeat(400)) { view, _ ->
+        for (width in listOf(800, 500, 320, 280, 250, 230)) {
+            view.showRows(width) { drawn -> assertCommitterReadable(drawn, width) }
+        }
+    }
+
+    @Test
+    @DisplayName("Link of a cut comment works")
+    fun linkOfACutCommentWorks() = onRows(LONG) { view, _ ->
+        view.showRows(800) { drawn ->
+            for (row in drawn) {
+                assertTrue(view.isLinkAt(row.texts.single { it.text == "more…" }), "$row")
+                assertFalse(view.isLinkAt(row.committer), "$row")
+            }
+            val opened = mutableListOf<String?>()
+            val connection = ApplicationManager.getApplication().messageBus.connect()
+            try {
+                connection.subscribe(AnActionListener.TOPIC, object : AnActionListener {
+                    override fun beforeActionPerformed(action: AnAction, event: AnActionEvent) {
+                        opened += ActionManager.getInstance().getId(action)
+                        assertEquals(LONG, event.getData(VcsDataKeys.CHANGE_LISTS)?.single()?.comment)
+                    }
+                })
+                view.click(drawn.last().texts.single { it.text == "more…" })
+            } finally {
+                connection.disconnect()
+            }
+            assertEquals(listOf<String?>("CommittedChanges.Details"), opened)
+        }
+    }
+
+    /** Runs [test] on a panel with one changeset with [comment] for each row text the tags give: none, a tag, a count, both. */
+    private fun onRows(comment: String, test: (RepositoryView, List<String>) -> Unit) = onPanel { view ->
+        val changesets = listOf(
+            changeset(file("m/gone.txt", "1.2", "dead"), message = comment),
+            changeset(file("m/a.txt", "1.2"), message = comment),
+            changeset(file("m/b.txt", "1.2"), message = comment),
+            changeset(file("m/a.txt", "1.2"), file("m/b.txt", "1.2"), message = comment),
+        )
+        tags.put(root(changesets[0]), TagIndex.build(mapOf("m/a.txt" to listOf("D522026" to "1.2"))))
+        view.load(*changesets.toTypedArray())
+        test(view, listOf("", "D522026", "1 untagged", "D522026 · 1 untagged"))
+    }
+
+    /** Nothing is drawn over the committer and the date, which are drawn in full and at the same place in every row. */
+    private fun assertCommitterReadable(rows: List<DrawnRow>, width: Int) {
+        assertEquals(4, rows.size)
+        for (row in rows) {
+            assertEquals(rows.first().committer.start, row.committer.start, 1.0, "width $width: the committer of $row")
+            for (text in row.texts.filter { it.start < row.committer.start }) {
+                assertTrue(text.end <= row.committer.start + 1, "width $width: '${text.text}' over the committer in $row")
+            }
+            assertTrue(row.texts.last().text.startsWith(", "), "$row")
+            assertTrue(row.texts.last().end <= width, "width $width: the date of $row")
+        }
+    }
+
+    /** A text drawn in the changeset list, from [start] to [end] in the coordinates of the list, at the height [y]. */
+    private data class DrawnText(val text: String, val start: Double, val end: Double, val y: Int)
+
+    /** The texts of a changeset row from left to right as painted. */
+    private data class DrawnRow(val texts: List<DrawnText>) {
+        val committer: DrawnText get() = texts.last { it.text == "alice" }
+
+        /** What is drawn before the committer. */
+        val before: String get() = texts.takeWhile { it != committer }.joinToString("") { it.text }
+    }
+
+    /** Records the texts of the list row [row] painted on [graphics]. */
+    private class TextRecorder(graphics: Graphics2D, private val row: Rectangle, private val texts: MutableList<DrawnText>) :
+        Graphics2DDelegate(graphics) {
+
+        override fun create(): Graphics = TextRecorder(myDelegate.create() as Graphics2D, row, texts)
+
+        override fun drawString(text: String, x: Int, y: Int) = drawString(text, x.toFloat(), y.toFloat())
+
+        override fun drawString(text: String, x: Float, y: Float) {
+            val start = row.x + transform.translateX + x
+            texts += DrawnText(text, start, start + font.getStringBounds(text, fontRenderContext).width, row.y + row.height / 2)
+            myDelegate.drawString(text, x, y)
+        }
+    }
+
     /** The laid-out row of the toolbar and the IDE's search field, with the font of the File field [scale] times as large. */
     private class ToolbarRow(private val panel: JComponent, val toolbar: ActionToolbarImpl, val ideSearch: JComponent, scale: Int) {
         val file = toolbar.components.single { UIUtil.findComponentOfType(it as JComponent, SearchTextField::class.java) != null } as JComponent
@@ -406,6 +531,54 @@ class RepositoryTagsViewTest {
             } finally {
                 panel.removeNotify()
             }
+        }
+
+        /** Runs [test] on the changeset rows as painted in a list [width] pixels wide. */
+        fun showRows(width: Int, test: (List<DrawnRow>) -> Unit) {
+            panel.addNotify()
+            try {
+                // The list gets a share of the view.
+                var missing = width
+                while (missing != 0) {
+                    panel.setSize(panel.width + missing, 400)
+                    panel.validate()
+                    missing = width - tree.parent.width
+                }
+                // The platform does this when the list hears that it was resized.
+                TreeUtil.invalidateCacheAndRepaint(tree.ui)
+                test(nodes().map { paint(TreePath(it.path)) })
+            } finally {
+                panel.removeNotify()
+            }
+        }
+
+        private fun paint(path: TreePath): DrawnRow {
+            val bounds = checkNotNull(tree.getPathBounds(path))
+            val cell = tree.cellRenderer
+                .getTreeCellRendererComponent(tree, path.lastPathComponent, false, false, true, tree.getRowForPath(path), false)
+            cell.setBounds(0, 0, bounds.width, bounds.height)
+            val texts = mutableListOf<DrawnText>()
+            val graphics = BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB).createGraphics()
+            try {
+                cell.paint(TextRecorder(graphics, bounds, texts))
+            } finally {
+                graphics.dispose()
+            }
+            return DrawnRow(texts.sortedBy { it.start })
+        }
+
+        fun click(text: DrawnText) {
+            val x = ((text.start + text.end) / 2).toInt()
+            val clicked = MouseEvent(tree, MouseEvent.MOUSE_CLICKED, 0L, 0, x, text.y, x, text.y, 1, false, MouseEvent.BUTTON1)
+            tree.mouseMotionListeners.filterIsInstance<TreeLinkMouseListener>().forEach { it.onClick(clicked, 1) }
+        }
+
+        /** Whether the list shows the link cursor with the mouse over [text]. */
+        fun isLinkAt(text: DrawnText): Boolean {
+            val x = ((text.start + text.end) / 2).toInt()
+            val moved = MouseEvent(tree, MouseEvent.MOUSE_MOVED, 0L, 0, x, text.y, x, text.y, 0, false, MouseEvent.NOBUTTON)
+            tree.mouseMotionListeners.filterIsInstance<TreeLinkMouseListener>().forEach { it.mouseMoved(moved) }
+            return tree.cursor.type == Cursor.HAND_CURSOR
         }
 
         fun load(vararg lists: CvsChangeList) = browser.setItems(lists.toList(), CommittedChangesBrowserUseCase.COMMITTED)
@@ -544,6 +717,9 @@ class RepositoryTagsViewTest {
 
     private companion object {
         const val CVSROOT = ":pserver:alice@localhost:/repo"
+
+        /** A comment too long for any list of the tests. */
+        val LONG = "orders keep the layout of the seller ".repeat(12).trim()
 
         /** The width of an IDE search field of ten columns with a font [scale] times as large as the default. */
         fun tenColumns(scale: Int): Int = SearchTextField(false).run {

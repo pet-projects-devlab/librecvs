@@ -12,6 +12,7 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vcs.ProjectLevelVcsManager
 import com.intellij.openapi.vcs.RepositoryLocation
 import com.intellij.openapi.vcs.changes.committed.CommittedChangeListDecorator
+import com.intellij.openapi.vcs.changes.committed.CommittedChangesTreeBrowser
 import com.intellij.openapi.vcs.changes.committed.DecoratorManager
 import com.intellij.openapi.vcs.changes.committed.VcsCommittedViewAuxiliary
 import com.intellij.openapi.vcs.versionBrowser.CommittedChangeList
@@ -31,10 +32,11 @@ import javax.swing.JLabel
 /**
  * Shows the tags of a CVS commit in its Repository row (repository-tags design decision 7): the platform draws the row
  * itself and offers only a decorator icon, so the icon paints the row text in the tree font and a muted colour.
+ * [ChangesetRowRenderer] fits the rest of the row beside it.
  */
 class TagRowDecorator(private val project: Project) : CommittedChangeListDecorator {
 
-    override fun decorate(changeList: CommittedChangeList): Icon? {
+    override fun decorate(changeList: CommittedChangeList): TextIcon? {
         if (changeList !is CvsChangeList || project.isDisposed) return null
         val text = RepositoryTags.getInstance(project).rowText(changeList)
         return if (text.isEmpty()) null else TextIcon(text)
@@ -60,6 +62,10 @@ class TagRowDecorator(private val project: Project) : CommittedChangeListDecorat
         override fun getIconWidth(): Int = metrics.stringWidth(text) + 2 * GAP
 
         override fun getIconHeight(): Int = metrics.height
+
+        /** This icon, or one with its text cut to be at most [width] wide; null when not even a letter fits. */
+        fun fitted(width: Int): TextIcon? =
+            ChangesetRowRenderer.cut(text, metrics, width - 2 * GAP).takeIf { it.isNotEmpty() }?.let(::TextIcon)
     }
 
     companion object {
@@ -94,6 +100,7 @@ class TagRowDecorator(private val project: Project) : CommittedChangeListDecorat
                 ApplicationManager.getApplication().invokeLater({ manager.repaintTree() }, ModalityState.any()) { closed.get() }
             }
             manager.install(decorator)
+            if (manager is CommittedChangesTreeBrowser) ChangesetRowRenderer.install(project, manager, decorator)
             roots.forEach(tags::panelOpened)
             locations.filterNot { it.environment.isOffline }.forEach { tags.reload(it.environment, it.moduleName) }
             // Asks for the locations again on each search: a root may be mapped while the panel is open.
