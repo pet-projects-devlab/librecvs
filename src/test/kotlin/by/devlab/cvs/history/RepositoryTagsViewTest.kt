@@ -1,5 +1,6 @@
 package by.devlab.cvs.history
 
+import by.devlab.cvs.team.TeamFeaturesSettings
 import by.devlab.vcs.FakeWorkingCopy
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.cvsSupport2.changeBrowser.CvsCommittedChangesProvider
@@ -43,6 +44,7 @@ import com.intellij.ui.Graphics2DDelegate
 import com.intellij.ui.JBColor
 import com.intellij.ui.PopupHandler
 import com.intellij.ui.SearchTextField
+import com.intellij.ui.SimpleColoredComponent
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.tree.TreeUtil
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -50,6 +52,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.awt.BorderLayout
@@ -82,6 +85,9 @@ class RepositoryTagsViewTest {
 
     private val project = projectFixture(tempPathFixture(), openAfterCreation = true)
 
+    @BeforeEach
+    fun turnTheFeaturesOn() = TeamFeaturesSettings.getInstance(project.get()).update(showTags = true, copyFileList = true)
+
     private val tags: RepositoryTags get() = RepositoryTags.getInstance(project.get())
 
     @Test
@@ -94,6 +100,79 @@ class RepositoryTagsViewTest {
 
         @Suppress("UNCHECKED_CAST")
         assertEquals("TEST · 1 untagged", (column as com.intellij.openapi.vcs.ChangeListColumn<CvsChangeList>).getValue(changeset))
+    }
+
+    @Test
+    @DisplayName("No Tags column with the display off")
+    fun noTagsColumnWithTheDisplayOff() {
+        val provider = CvsCommittedChangesProvider(project.get())
+        val columns = provider.columns.map { it.title }
+
+        showTags(false)
+
+        assertEquals(columns - "Tags", provider.columns.map { it.title })
+    }
+
+    @Test
+    @DisplayName("Tags from before are not shown again")
+    fun tagsFromBeforeAreNotShownAgain() {
+        val changeset = changeset(file("m/a.txt", "1.2"), file("m/b.txt", "1.3"))
+        tags.put(root(changeset), TagIndex.build(mapOf("m/a.txt" to listOf("TEST" to "1.2"))))
+
+        showTags(false)
+        showTags(true)
+
+        assertEquals("", tags.rowText(changeset))
+        assertEquals(listOf(FileStatus.MODIFIED, FileStatus.MODIFIED), changeset.changes.map { it.fileStatus })
+    }
+
+    @Test
+    @DisplayName("Display off shows no tags")
+    fun displayOffShowsNoTags() {
+        val changeset = changeset(file("m/a.txt", "1.2"), file("m/b.txt", "1.3"))
+        val index = TagIndex.build(mapOf("m/a.txt" to listOf("TEST" to "1.2")))
+        onPanel { view ->
+            tags.put(root(changeset), index)
+            view.load(changeset)
+            view.showRows(800) { rows -> assertEquals("TEST · 1 untaggedmessage", rows.single().before) }
+            TreeUtil.selectNode(view.tree, view.nodes().single())
+            view.awaitFiles("a.txt TEST", "b.txt red")
+
+            showTags(false)
+
+            view.awaitFiles("a.txt", "b.txt")
+            view.showRows(800) { rows -> assertEquals("message", rows.single().before) }
+            view.createFileField()
+
+            // Tags also change while no commit is selected.
+            view.tree.clearSelection()
+            view.awaitFiles()
+            showTags(true)
+            tags.put(root(changeset), index)
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            view.awaitFiles()
+        }
+        // And after the view is closed.
+        showTags(false)
+        runInEdtAndWait { PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue() }
+    }
+
+    @Test
+    @DisplayName("Files follow tags that arrive later")
+    fun filesFollowTagsThatArriveLater() = onPanel { view ->
+        val changeset = changeset(file("m/a.txt", "1.2"), file("m/b.txt", "1.3"), file("m/dir/c.txt", "1.4"))
+        view.load(changeset)
+        TreeUtil.selectNode(view.tree, view.nodes().single())
+        view.awaitFiles("a.txt", "b.txt", "c.txt")
+        view.selectFile("a.txt")
+        view.collapseFolderOf("c.txt")
+
+        tags.put(root(changeset), TagIndex.build(mapOf("m/a.txt" to listOf("TEST" to "1.2"))))
+
+        view.awaitFiles("a.txt TEST", "b.txt red", "c.txt red")
+        assertEquals(listOf("a.txt"), view.selectedFiles())
+        assertFalse(view.isFolderExpanded("c.txt"), "the collapsed folder stays collapsed")
+        assertTrue(view.isFolderExpanded("a.txt"), "the expanded folder stays expanded")
     }
 
     // The Repository panel installs the row decorator, repaints on new tags and removes it on dispose; the decorator
@@ -604,7 +683,44 @@ class RepositoryTagsViewTest {
 
         fun changedFiles(): List<String> =
             VcsTreeModelData.all(changes).userObjects(Change::class.java).map { ChangesUtil.getFilePath(it).name }.sorted()
+
+        /** Waits until the changed-files tree draws exactly [files]: a name, its tags and `red` when it is in red. */
+        fun awaitFiles(vararg files: String) =
+            PlatformTestUtil.waitWithEventsDispatching({ "files: ${drawnFiles()}, not ${files.toList()}" }, { drawnFiles() == files.toList() }, 10)
+
+        private fun drawnFiles(): List<String> = fileNodes().map { node ->
+            val row = changes.getRowForPath(TreePath(node.path))
+            val cell = changes.cellRenderer.getTreeCellRendererComponent(changes, node, false, false, true, row, false)
+            val text = checkNotNull(UIUtil.findComponentOfType(cell as JComponent, SimpleColoredComponent::class.java))
+            val fragments = text.iterator()
+            val name = fragments.next()
+            val red = fragments.textAttributes.fgColor == JBColor.RED
+            val tag = "TEST".takeIf { it in text.getCharSequence(false).removePrefix(name) }
+            listOfNotNull(name.trim(), tag, "red".takeIf { red }).joinToString(" ")
+        }.sorted()
+
+        fun selectFile(name: String) = TreeUtil.selectNode(changes, fileNode(name))
+
+        fun selectedFiles(): List<String> =
+            VcsTreeModelData.selected(changes).userObjects(Change::class.java).map { ChangesUtil.getFilePath(it).name }
+
+        fun collapseFolderOf(name: String) {
+            changes.collapsePath(folder(name))
+            assertFalse(isFolderExpanded(name))
+        }
+
+        fun isFolderExpanded(name: String): Boolean = changes.isExpanded(folder(name))
+
+        private fun folder(name: String) = TreePath(fileNode(name).path).parentPath
+
+        private fun fileNode(name: String) = fileNodes().single { ChangesUtil.getFilePath(it.userObject as Change).name == name }
+
+        private fun fileNodes(): List<DefaultMutableTreeNode> =
+            TreeUtil.treeNodeTraverser(changes.model.root as DefaultMutableTreeNode).filterIsInstance<DefaultMutableTreeNode>()
+                .filter { it.userObject is Change }
     }
+
+    private fun showTags(on: Boolean) = TeamFeaturesSettings.getInstance(project.get()).update(showTags = on, copyFileList = true)
 
     private fun onPanel(test: (RepositoryView) -> Unit) = runInEdtAndWait {
         val panel = ProjectCommittedChangesPanel(project.get(), CvsCommittedChangesProvider(project.get()))

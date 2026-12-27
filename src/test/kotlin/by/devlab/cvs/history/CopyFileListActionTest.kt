@@ -3,6 +3,7 @@ package by.devlab.cvs.history
 import by.devlab.cvs.CvsTestSession
 import by.devlab.cvs.TestData
 import by.devlab.cvs.branches.BranchFixtures.refreshed
+import by.devlab.cvs.team.TeamFeaturesSettings
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.cvsSupport2.connections.CvsConnectionSettings
 import com.intellij.notification.Notification
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -51,6 +53,9 @@ class CopyFileListActionTest {
     }
 
     private val project = projectFixture(tempPathFixture(), openAfterCreation = true)
+
+    @BeforeEach
+    fun turnTheFeaturesOn() = TeamFeaturesSettings.getInstance(project.get()).update(showTags = true, copyFileList = true)
 
     @Test
     @DisplayName("Copy File List loads missing tags first")

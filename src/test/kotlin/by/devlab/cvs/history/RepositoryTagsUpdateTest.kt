@@ -4,12 +4,14 @@ import by.devlab.cvs.CvsTestSession
 import by.devlab.cvs.TestData
 import by.devlab.cvs.tagging.ChangesetTagger
 import by.devlab.cvs.tagging.WeekTag
+import by.devlab.cvs.team.TeamFeaturesSettings
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.cvsSupport2.config.CvsConfiguration
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.junit5.fixture.projectFixture
 import com.intellij.testFramework.junit5.fixture.tempPathFixture
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -31,6 +33,9 @@ class RepositoryTagsUpdateTest {
     }
 
     private val project = projectFixture(tempPathFixture(), openAfterCreation = true)
+
+    @BeforeEach
+    fun turnTheFeaturesOn() = TeamFeaturesSettings.getInstance(project.get()).update(showTags = true, copyFileList = true)
 
     private val tags: RepositoryTags get() = RepositoryTags.getInstance(project.get())
 
