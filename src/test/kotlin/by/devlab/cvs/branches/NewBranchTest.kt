@@ -14,7 +14,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Capability cvs-branch-popup, requirements "Creating a branch over the roots" and "An existing branch name is decided
@@ -158,12 +160,79 @@ class NewBranchTest {
         val fixBefore = session.tagOf("${b.fileName}/$ONE", "BR_FIX")
         prompts.newBranch = NewBranchRequest("BR_FIX", switch = false)
 
-        val report = creator().create(listOf(b))
+        val (report, notification) = BranchFixtures.notified(project.get()) { creator().create(listOf(b)) }
 
         println("${prompts.asked}\n${report?.text()}")
         assertEquals(listOf(b.fileName.toString()), report!!.failed.map { it.first })
         assertTrue(report.switched.isEmpty(), "${report.switched}")
         assertEquals(fixBefore, session.tagOf("${b.fileName}/$ONE", "BR_FIX"))
+        // Scenario "Existing branch offers no Retry" (capability error-reporting).
+        assertEquals(listOf("Show Details"), BranchFixtures.actions(notification), "Existing branch offers no Retry")
+    }
+
+    // Capability error-reporting: Retry of New Branch does not repeat a done step (branch-errors-retry-details).
+    @Test
+    @DisplayName("Retry makes the branch with the same name")
+    fun retryMakesTheBranchWithTheSameName() {
+        val (a, _) = roots("retry")
+        prompts.newBranch = NewBranchRequest("BR_NEW", switch = true)
+        BranchFixtures.unreachable(a)
+        val (_, failed) = BranchFixtures.notified(project.get()) { creator().create(listOf(a)) }
+        assertEquals(listOf("Retry", "Show Details"), BranchFixtures.actions(failed))
+        BranchFixtures.reachable(a)
+
+        BranchFixtures.retried(project.get(), failed)
+
+        assertBranchExists(a, "BR_NEW")
+        assertSticky(a, "BR_NEW")
+        assertEquals(listOf("new branch in [${a.fileName}]"), prompts.asked, "the name is asked once")
+    }
+
+    @Test
+    @DisplayName("Partly tagged root offers no Retry")
+    fun partlyTaggedRootOffersNoRetry() {
+        val (a, _) = roots("partly")
+        prompts.newBranch = NewBranchRequest("BR_NEW", switch = false)
+        // cvs 1.11 aborts at a file whose lock file exists already.
+        Files.writeString(session.server.repositoryFile("${a.fileName}/dir/,two.txt,"), "")
+
+        val (report, notification) = BranchFixtures.notified(project.get()) { creator().create(listOf(a)) }
+
+        println("${report?.text()}\n${BranchFixtures.details(notification)}")
+        assertNotNull(session.tagOf("${a.fileName}/$ONE", "BR_NEW"), "$ONE is tagged")
+        assertNull(session.tagOf("${a.fileName}/$TWO", "BR_NEW"), "$TWO is not tagged")
+        assertEquals(listOf(a.fileName.toString()), report!!.failed.map { it.first })
+        assertEquals(listOf("Show Details"), BranchFixtures.actions(notification))
+    }
+
+    @Test
+    @DisplayName("Retry after a failed switch only switches")
+    fun retryAfterAFailedSwitchOnlySwitches() {
+        val (a, _) = roots("retry-switch")
+        prompts.newBranch = NewBranchRequest("BR_NEW", switch = true)
+        val lists = BranchListService.getInstance(project.get())
+        // The list takes the new branch between the tag and the switch: the server goes away there, once.
+        val gone = AtomicBoolean()
+        val connection = project.get().messageBus.connect()
+        connection.subscribe(BranchListService.TOPIC, BranchListListener {
+            if ("BR_NEW" in lists.list(a)!!.branches && gone.compareAndSet(false, true)) BranchFixtures.unreachable(a)
+        })
+        val (report, failed) = try {
+            BranchFixtures.notified(project.get()) { creator().create(listOf(a)) }
+        } finally {
+            connection.disconnect()
+        }
+        println(report?.text())
+        val marked = checkNotNull(session.tagOf("${a.fileName}/$ONE", "BR_NEW"))
+        assertSticky(a, "")
+        assertEquals(listOf("Retry", "Show Details"), BranchFixtures.actions(failed))
+        BranchFixtures.reachable(a)
+
+        BranchFixtures.retried(project.get(), failed)
+
+        assertSticky(a, "BR_NEW")
+        assertEquals(listOf("new branch in [${a.fileName}]"), prompts.asked, "nothing else is asked")
+        assertEquals(marked, session.tagOf("${a.fileName}/$ONE", "BR_NEW"))
     }
 
     // Use Existing with the switch option switches roots to an existing branch, so a partial one is asked too (decision 20).
