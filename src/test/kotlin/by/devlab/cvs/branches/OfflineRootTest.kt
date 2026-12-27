@@ -178,6 +178,25 @@ class OfflineRootTest {
         assertEquals(merge, service.unfinished(a))
     }
 
+    // Capability error-reporting: Retry of a merge point follows its cause (branch-errors-retry-details).
+    @Test
+    @DisplayName("Retry completes the merge")
+    fun retryCompletesTheMerge() {
+        val a = root("offline-complete-retry", listOf("BR_FIX"))
+        val module = a.fileName.toString()
+        session.tag(module, "BR_FIX_MERGING_TRUNK", "HEAD")
+        val snapshot = listOf(ONE, TWO).associateWith { session.tagOf("$module/$it", "BR_FIX_MERGING_TRUNK")!! }
+        val service = MergeService.getInstance(project.get())
+        service.record(a, MergeService.UnfinishedMerge("BR_FIX", "TRUNK", emptyMap(), snapshot, committed = true))
+        val (_, failed) = BranchFixtures.notified(project.get()) { offline(a) { service.complete(a) } }
+        assertEquals(listOf("Retry"), BranchFixtures.actions(failed))
+
+        BranchFixtures.retried(project.get(), failed)
+
+        assertNull(service.unfinished(a))
+        for ((file, revision) in snapshot) assertEquals(revision, session.tagOf("$module/$file", "BR_FIX_MERGED_TRUNK"), file)
+    }
+
     @Test
     @DisplayName("Cancelled CVS command ends the operation")
     fun cancelledCvsCommandEndsTheOperation() {

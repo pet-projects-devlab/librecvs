@@ -203,6 +203,8 @@ class MergeTrackingTest {
         println(text)
         assertNull(tag(a, ONE, "BR_FIX_MERGED_TRUNK"))
         assertTrue(text.contains("moved by another merge"), text)
+        // Scenario "Moved snapshot offers no Retry" (capability error-reporting).
+        assertEquals(emptyList<String>(), BranchFixtures.actions(notification), "Moved snapshot offers no Retry")
     }
 
     @Test
