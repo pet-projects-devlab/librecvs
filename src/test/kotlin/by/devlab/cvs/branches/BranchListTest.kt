@@ -152,6 +152,11 @@ class BranchListTest {
         assertTrue(service.error(root)!!.lineSequence().first().trim() in notification.content.replace("<br>", "\n"), notification.content)
         assertEquals(listOf("BR_RELEASE"), service.list(root)!!.branches)
         assertEquals(1_700_000_000_000L, service.list(root)!!.loadedAt)
+        // Scenario "Branch list refresh failure offers Show Details" (capability error-reporting).
+        assertEquals(listOf("Retry", "Show Details"), BranchFixtures.actions(notification))
+        val details = BranchFixtures.details(notification)
+        assertTrue(details.startsWith("${root.fileName}:\n"), details)
+        assertTrue("ConnectException" in details, details)
     }
 
     @Test

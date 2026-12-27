@@ -37,6 +37,10 @@ class BranchOperationsTest {
             "Switching to BR_RELEASE failed: disk gone. Roots handled before the failure may already be changed.",
             notification.content,
         )
+        // Scenario "Unexpected failure offers Show Details" (capability error-reporting).
+        assertEquals(listOf("Show Details"), BranchFixtures.actions(notification))
+        val details = BranchFixtures.details(notification)
+        assertTrue("IllegalStateException: disk gone" in details, details)
         awaitIdle(operations)
         val next = CompletableFuture<Unit>()
         assertTrue(operations.queueIfIdle("Next") { next.complete(Unit) }, "a new branch operation can start")
