@@ -1,5 +1,6 @@
 package by.devlab.cvs.tagging
 
+import by.devlab.cvs.team.TeamFeaturesSettings
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -29,14 +30,17 @@ private val DIALOG = TagRequestSource { project, changeset ->
 
 /**
  * "Put on Tag..." in the Repository view: tags, in the repository, the latest trunk revisions of the files of
- * one committed CVS trunk changeset and reports the result (design decisions 4, 11, 12, 18, 20).
+ * one committed CVS trunk changeset and reports the result (design decisions 4, 11, 12, 18, 20). It is offered only
+ * while its Team workflow switch is on.
  */
 class PutOnTagAction(private val requests: TagRequestSource = DIALOG) : DumbAwareAction() {
 
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(e: AnActionEvent) {
-        e.presentation.isEnabledAndVisible = e.project != null && selected(e) != null
+        val project = e.project
+        e.presentation.isEnabledAndVisible =
+            project != null && TeamFeaturesSettings.getInstance(project).putOnTag && selected(e) != null
     }
 
     override fun actionPerformed(e: AnActionEvent) {
