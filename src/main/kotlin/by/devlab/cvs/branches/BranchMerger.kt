@@ -80,6 +80,8 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
         val merged = ArrayList<String>()
         var conflicts = Conflicts()
         val failed = ArrayList<Pair<String, String>>()
+        val details = ArrayList<Pair<String, String>>()
+        val retryable = ArrayList<Path>()
         // A cancel ends the loop in the report (cancellable-branch-operations decisions 5, 7, 9): the root it interrupted
         // is cancelled, the roots not reached are skipped.
         val reached = HashSet<Step>()
@@ -97,7 +99,10 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
                 if (result.incomplete) notes += "$STILL_UPDATING_NOTE ${step.name} may lack files."
                 notes += result.compressed
                 if (result.error != null) {
-                    failed += step.name to result.error
+                    failed += step.name to result.error.text
+                    result.error.details?.let { details += step.name to it }
+                    // Files may be merged already, recorded or not: a run again would merge them twice.
+                    if (!result.stopped && MergeService.getInstance(project).unfinished(step.root) == null) retryable.add(step.root)
                     continue
                 }
                 merged += step.name
@@ -116,6 +121,7 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
         val report = BranchReport(
             "Merge ${source.text} into current", merged, skipped, conflicts.names, failed, switchedLabel = "Merged", notes = notes,
             conflictFiles = conflicts.files, binaryConflictFiles = conflicts.binary, cancelled = cancelled, replaced = conflicts.replaced,
+            details = details, retry = if (retryable.isEmpty()) null else ({ start(source, retryable) }),
         )
         CvsRunner.notify(project, report)
         return report
@@ -127,17 +133,19 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
     }
 
     /**
-     * What merging one root did: the CVS [error], or null, the files left with [conflicts], the files (below the root)
+     * What merging one root did: its [error], or null, whether an exception [stopped] it after its update had started, so
+     * that files may be merged without a recorded unfinished merge (branch-errors-retry-details decision 16), the files left with [conflicts], the files (below the root)
      * not merged because an unversioned local file is [inTheWay], and whether the change list was still updating when
      * the merged files were recorded ([incomplete], local-changes-check), and the report notes of the untouched files
      * whose keywords could not be expanded again ([compressed], branch-merge-kk-scope).
      */
     private data class RootResult(
-        val error: String?,
+        val error: CvsRunner.Failure?,
         val conflicts: Conflicts = Conflicts(),
         val inTheWay: List<String> = emptyList(),
         val incomplete: Boolean = false,
         val compressed: List<String> = emptyList(),
+        val stopped: Boolean = false,
     )
 
     /**
@@ -148,10 +156,11 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
         val src = sourceName(source)
         val merging = MergeService.tagName(src, "MERGING", target)
         val merged = MergeService.tagName(src, "MERGED", target)
+        var updating = false
         try {
             // The snapshot first (decision 3): it marks exactly what this merge brings, even if the source moves on.
             CvsTags.move(project, root, if (source is SwitchTarget.Branch) source.name else "HEAD", merging)
-                ?.let { return RootResult(it.text) }
+                ?.let { return RootResult(it) }
             // One log tells whether the root was merged before and which revisions the snapshot marks (decisions 11, 14).
             val tags = CvsTags.revisions(project, root, setOf(merging, merged))
             val snapshot = tags[merging].orEmpty()
@@ -163,6 +172,7 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
             // Read before the update: `update -kk` makes every entry of the root -kk, also of the files it does not change.
             val options = KeywordOptions.snapshot(root)
             var rewritten = emptyList<Path>()
+            updating = true
             val update = try {
                 update(root, from, merging, snapshot.keys, updated)
             } catch (e: ProcessCanceledException) {
@@ -189,7 +199,7 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
         } catch (e: Exception) {
             // A cancel or another control-flow exception ends the operation; it is not a root's failure.
             if (e is ControlFlowException) throw e
-            return RootResult(e.message ?: e.toString())
+            return RootResult(CvsRunner.Failure.of(e), stopped = updating)
         }
     }
 
@@ -247,7 +257,7 @@ class BranchMerger(private val project: Project, private val prompts: BranchProm
         handler.addCvsListener(UpdatedFilesProcessor(updated))
         var succeeded = false
         val error = try {
-            CvsRunner.run(project, handler).also { succeeded = it == null }
+            CvsRunner.failure(project, handler).also { succeeded = it == null }
         } finally {
             // Only what the update touched after a success (targeted-post-update-refresh); the whole root after a
             // failure or a cancel, which may have merged part of the files (cancellable-branch-operations decision 6).
