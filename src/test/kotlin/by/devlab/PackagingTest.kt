@@ -161,8 +161,7 @@ class PackagingTest {
     @Test
     @DisplayName("Repository file describes the built plugin")
     fun repositoryFileDescribesTheBuiltPlugin() {
-        val file = Path.of(checkNotNull(System.getProperty("librecvs.updatePluginsXml")) { "librecvs.updatePluginsXml is not set" })
-        check(Files.isRegularFile(file)) { "no repository file at $file" }
+        val file = generatedRepositoryFile()
         val repository = Files.newInputStream(file).use { DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(it) }.documentElement
         assertEquals("plugin-repository", repository.tagName)
         val category = repository.children("category").single()
@@ -180,10 +179,29 @@ class PackagingTest {
         val vendor = entry.children("vendor").single()
         assertEquals("Pet Projects DevLab", vendor.textContent)
         assertEquals("https://devlab.by", vendor.getAttribute("url"))
-        assertEquals("https://devlab.by/plugins/LibreCVS-${plugin.version}.zip", entry.text("download-url"))
+        assertEquals(
+            "https://github.com/pet-projects-devlab/librecvs/releases/download/v${plugin.version}/LibreCVS-${plugin.version}.zip",
+            entry.text("download-url"),
+        )
         assertEquals("VCS", entry.text("tags"))
         assertEquals(plugin.description.orEmpty().trim(), entry.text("description").trim())
         assertEquals(plugin.changeNotes.orEmpty().trim(), entry.text("change-notes").trim())
+    }
+
+    @Test
+    @DisplayName("Committed repository file matches the generated one")
+    fun committedRepositoryFileMatchesTheGeneratedOne() {
+        val committed = Path.of(System.getProperty("user.dir"), "updatePlugins.xml")
+        val hint = "run ./gradlew updateRepositoryFile and commit updatePlugins.xml"
+        assertTrue(Files.isRegularFile(committed), "no $committed: $hint")
+        assertEquals(Files.readString(generatedRepositoryFile()), Files.readString(committed), "stale $committed: $hint")
+    }
+
+    /** The repository file that the build generates and passes in system property `librecvs.updatePluginsXml`. */
+    private fun generatedRepositoryFile(): Path {
+        val file = Path.of(checkNotNull(System.getProperty("librecvs.updatePluginsXml")) { "librecvs.updatePluginsXml is not set" })
+        check(Files.isRegularFile(file)) { "no repository file at $file" }
+        return file
     }
 
     private fun Element.text(tag: String): String = children(tag).single().textContent

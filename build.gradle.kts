@@ -76,7 +76,7 @@ val pluginDescription = """
     <p><b>LibreCVS is truly committed to the Open Source movement and recognizes no sanctions.</b></p>
     <p>Plugin homepage: <a href="https://devlab.by">https://devlab.by</a></p>
     <p>Source code: <a href="https://github.com/pet-projects-devlab/librecvs">https://github.com/pet-projects-devlab/librecvs</a></p>
-    <p>User guide: <a href="https://devlab.by/plugins/LibreCVS-guide-en.pdf">English (PDF)</a>, <a href="https://devlab.by/plugins/LibreCVS-guide-ru.pdf">Russian (PDF)</a></p>
+    <p>User guide: <a href="https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-en.pdf">English (PDF)</a>, <a href="https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-ru.pdf">Russian (PDF)</a></p>
     <p>LibreCVS takes part of the code of OpenCVS and reworks it to make working with branches in CVS simpler.
     It talks to CVS servers through Java libraries and never runs a <code>cvs</code> executable.</p>
     <p>Differences from OpenCVS:</p>
@@ -210,11 +210,12 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:none")
 }
 
-// The custom plugin repository file that https://devlab.by/plugins/ serves: written next to the plugin ZIP from the
-// same version, since-build, description and change notes as the descriptor, so a release edits none of it by hand.
+// The custom plugin repository file: written next to the plugin ZIP from the same version, since-build, description and
+// change notes as the descriptor, so a release edits none of it by hand. Its download URL is the ZIP of the GitHub
+// release, so the same file serves GitHub (the root copy, below) and https://devlab.by/plugins/.
 val updatePluginsXml by tasks.registering {
     group = "intellij platform"
-    description = "Writes build/distributions/updatePlugins.xml for https://devlab.by/plugins/."
+    description = "Writes build/distributions/updatePlugins.xml, the custom plugin repository file."
     val pluginVersion = project.version.toString()
     val descriptionText = pluginDescription
     val notes = pluginChangeNotes
@@ -240,7 +241,7 @@ val updatePluginsXml by tasks.registering {
             |      <version>$pluginVersion</version>
             |      <idea-version since-build="$sinceBuildNumber"/>
             |      <vendor url="https://devlab.by">Pet Projects DevLab</vendor>
-            |      <download-url>https://devlab.by/plugins/LibreCVS-$pluginVersion.zip</download-url>
+            |      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v$pluginVersion/LibreCVS-$pluginVersion.zip</download-url>
             |      <tags>VCS</tags>
             |      <description>${cdata(descriptionText)}</description>
             |      <change-notes>${cdata(notes.get())}</change-notes>
@@ -251,6 +252,19 @@ val updatePluginsXml by tasks.registering {
             Charsets.UTF_8,
         )
     }
+}
+
+// The root copy is what users add in the IDE:
+// https://raw.githubusercontent.com/pet-projects-devlab/librecvs/main/updatePlugins.xml
+// Run by hand and committed; neither test nor buildPlugin runs it, so PackagingTest fails on a stale copy.
+tasks.register("updateRepositoryFile") {
+    group = "intellij platform"
+    description = "Copies the generated updatePlugins.xml to the repository root, to be committed."
+    val generated = updatePluginsXml.map { it.outputs.files.singleFile }
+    val committed = layout.projectDirectory.file("updatePlugins.xml")
+    inputs.file(generated)
+    outputs.file(committed)
+    doLast { generated.get().copyTo(committed.asFile, overwrite = true) }
 }
 
 // The release notes and the upload need the ZIP's SHA-256; the repository file is written with every ZIP.
@@ -297,6 +311,9 @@ tasks.test {
     val repositoryFile = layout.buildDirectory.file("distributions/updatePlugins.xml")
     dependsOn(updatePluginsXml)
     inputs.file(repositoryFile)
+    // It also compares the committed root copy with it; files() lets a missing copy reach the test's message.
+    inputs.files("updatePlugins.xml")
+    mustRunAfter("updateRepositoryFile")
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dlibrecvs.updatePluginsXml=${repositoryFile.get().asFile}") })
     // Upstream reads $userdir/.cvspass whenever it builds pserver settings, also in background status updates;
     // the tests must never read the real one (design decision 19).

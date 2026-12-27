@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin-repository>
+  <category name="VCS">
+    <idea-plugin url="https://devlab.by">
+      <name>LibreCVS</name>
+      <id>librecvs</id>
+      <version>1.1.5</version>
+      <idea-version since-build="261"/>
+      <vendor url="https://devlab.by">Pet Projects DevLab</vendor>
+      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.5/LibreCVS-1.1.5.zip</download-url>
+      <tags>VCS</tags>
+      <description><![CDATA[
+<p><b>LibreCVS is truly committed to the Open Source movement and recognizes no sanctions.</b></p>
+<p>Plugin homepage: <a href="https://devlab.by">https://devlab.by</a></p>
+<p>Source code: <a href="https://github.com/pet-projects-devlab/librecvs">https://github.com/pet-projects-devlab/librecvs</a></p>
+<p>User guide: <a href="https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-en.pdf">English (PDF)</a>, <a href="https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-ru.pdf">Russian (PDF)</a></p>
+<p>LibreCVS takes part of the code of OpenCVS and reworks it to make working with branches in CVS simpler.
+It talks to CVS servers through Java libraries and never runs a <code>cvs</code> executable.</p>
+<p>Differences from OpenCVS:</p>
+<table border="1" cellpadding="4">
+  <tr><th>Area</th><th>OpenCVS</th><th>LibreCVS</th></tr>
+  <tr><td>IDE versions</td><td>2023.2 – 2026.2</td><td>2026.1 and later, no upper bound</td></tr>
+  <tr><td>Branch popup</td><td>—</td><td>One popup with branch actions, the branches common to all CVS roots and a per-root list; search; the current branch is marked</td></tr>
+  <tr><td>Switching branches</td><td>Per working copy</td><td>Switch to a branch or back to the trunk over all CVS roots at once, with a confirmation for uncommitted changes or Shelve and Switch; cancellable</td></tr>
+  <tr><td>Creating a branch</td><td>Per working copy</td><td>Over all CVS roots at once; an existing branch name is decided by the user</td></tr>
+  <tr><td>Branch indicator</td><td>—</td><td>Current branch in the main toolbar and the status bar, mixed working copies marked; the commit window names the branch</td></tr>
+  <tr><td>Merging</td><td>Manual merge of a branch</td><td>Merge into Current over the roots with merge-point tags; an unfinished merge is shown and can be completed or forgotten</td></tr>
+  <tr><td>Tagging a committed changeset</td><td>—</td><td>Put on Tag for a commit in the repository history (tags its files in the repository, no working copy needed). Optional: off by default, turned on per project in Settings → Version Control → CVS</td></tr>
+  <tr><td>Updating to a committed changeset</td><td>—</td><td>Update to This Changeset for a commit in the repository history: the whole project or one folder to the trunk as of that commit, time-zone safe; Back to Trunk returns to the latest revisions</td></tr>
+  <tr><td>Merging or undoing a committed changeset</td><td>—</td><td>Merge This Changeset into Current and Undo This Changeset for a trunk or branch commit in the repository history, keyword-safe, nothing committed</td></tr>
+  <tr><td>Tags in the repository history</td><td>—</td><td>Each commit shows the tags of its files and how many carry none; the changed files show their tags, untagged ones in red; Copy File List copies a commit's files and those without the weekly tag. Both optional: off by default, turned on per project in Settings → Version Control → CVS</td></tr>
+  <tr><td>Weekly tag</td><td>—</td><td>Commit and tag with the current week: tag <code>Dwwyyyy</code> (ISO 8601 week and year), moved on every commit of the week. Optional: off by default, turned on per project in Settings → Version Control → CVS</td></tr>
+  <tr><td>Local repositories (<code>:local:</code>)</td><td>Runs a <code>cvs</code> executable</td><td>Rejected: no external programs are ever run</td></tr>
+  <tr><td>Cyrillic directory names</td><td>One encoding</td><td>Recognized in UTF-8 and in the encoding set in the CVS settings</td></tr>
+  <tr><td>Directory mappings</td><td>Valid only on a working-copy root</td><td>Valid on any directory of a working copy</td></tr>
+</table>
+]]></description>
+      <change-notes><![CDATA[
+<h2>1.1.5</h2>
+<p>Released 2026-12-27.</p>
+<h3>The team features are now optional</h3>
+<p>The features for teams that track their work with tags were always on. Now each has its own switch in <b>Settings → Version Control → CVS</b>, in the new group <b>Team workflow</b>. The switches belong to the project, are <b>off by default</b> and take effect without a restart.</p>
+<ul>
+<li><b>Show tags of commits and files in the Repository tab</b>: the tags and the number of untagged files of each commit, the Tags column, and in the changed files their tags and untagged files in red. While it is off, the plugin does not read these tags from the server after every load of the history.</li>
+<li><b>Copy File List in the context menu of a commit</b>: the action that copies the files of the selected commits to the clipboard, those without the weekly tag under the line <code>Not tagged &lt;tag&gt;:</code>.</li>
+<li><b>"Commit and tag with the current week" in the commit options</b>: the weekly tag. While it is off, a commit does not set the weekly tag, even if the option was selected before.</li>
+<li><b>Put on Tag for a commit in the Repository tab</b>: the action on the toolbar and in the context menu.</li>
+</ul>
+<p><b>After the update</b>, a project where <b>Commit and tag with the current week</b> is selected in the commit options gets all four switches turned on, so nothing changes there. In other projects they are off. A notification, shown once in each project already used with an earlier version of the plugin, says which case applies, and its <b>Open CVS Settings</b> opens the switches. The other features, <b>Tag committed files</b> among them, work as before.</p>
+<h2>1.1.4</h2>
+<p>Released 2026-12-27.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>Commit comments written in different encodings are each shown correctly</b> in the <b>Repository</b> and <b>Incoming</b> tabs, in History and in the Annotate tooltips, also when one repository has both UTF-8 and windows-1251 comments. Until now every comment was read in the <b>Charset</b> of the CVS settings, so with windows-1251 set there a UTF-8 comment "Привет" was shown as "РџСЂРёРІРµС‚". Now a comment that is valid UTF-8 is read as UTF-8, and any other in the Charset of the settings, or in the encoding of the operating system when that Charset is UTF-8. After the update the IDE loads the history from the server once more. File names are still read in the Charset of the settings.</li>
+<li><b>A long comment in the Repository tab no longer runs over the committer and the date</b> in a row with tags or a count of untagged files. It is cut before them and ends with the <b>more…</b> link to the details of the commit. Tags that do not fit by themselves are cut with an ellipsis.</li>
+</ul>
+<h2>1.1.3</h2>
+<p>Released 2026-12-20.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>Update now deletes files removed in the repository even when the IDE hides them by name</b>, such as <code>web/css/.DS_Store</code> (the names listed in <b>Settings → Editor → File Types → Ignored Files and Folders</b>). Until now such a file stayed in the working copy, and the commit that removed it stayed in the <b>Incoming</b> tab as <b>[partial]</b> after every Update. After the next Update the file is gone and such a commit leaves Incoming. A file you have edited locally is kept, as for any other file removed in the repository.</li>
+</ul>
+<h2>1.1.2</h2>
+<p>Released 2026-12-17.</p>
+<h3>A refused login asks for another password</h3>
+<p>A mistyped password could be a dead end: for many answers of a server that refuses a login, <b>Test Connection</b> showed an error, kept the wrong password and sent it again in every later test. Now every refused login of a <code>:pserver:</code> root opens the password prompt again.</p>
+<ul>
+<li><b>The prompt says why it is back</b>: it names the server, the user and the reason, for example "The CVS server cvs.example.org refused the login of user alice: Wrong password or unknown user."</li>
+<li><b>A refused password is forgotten.</b> If you cancel the prompt, the password is removed from the password file, and the next Test Connection asks for a password at once.</li>
+<li><b>Other failures keep the stored password</b>: for example, when the server cannot be reached or does not know the repository, the error is shown without a prompt.</li>
+<li><b>CVS commands, the Checkout and Import wizards and Browse CVS Repository</b> ask again in the same way. Background and branch operations ask again only after the standard refusal of a CVS server (<code>I HATE YOU</code>), as before; after any other refusal they fail and the stored password stays. In that case press <b>Test Connection</b> in the CVS root settings and enter the password there.</li>
+</ul>
+<h3>A wider File field in the Repository tab</h3>
+<p>The <b>File</b> field in the toolbar of the CVS <b>Repository</b> tab is now three times as wide, so that longer paths fit. When the toolbar has less room, the field narrows, down to its former width, and grows back when there is room again.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>CVS roots whose paths begin alike no longer share a password.</b> With <code>/cvs</code> and <code>/cvsroot</code> on one server, the first root could log in with the password of the second, and storing a password for the first deleted that of the second.</li>
+<li><b>The password prompt hides a password written into the CVS root</b>, as in <code>:pserver:user:password@host:/path</code>; until now it showed the root with the password.</li>
+</ul>
+<h2>1.1.1</h2>
+<p>Released 2026-12-16.</p>
+<h3>Find a changeset by file in the Repository tab</h3>
+<p>The search field of the IDE looks only at the comment, the author and the number of a changeset. The toolbar of the CVS <b>Repository</b> tab now also has a <b>File</b> field: it leaves in the list only the changesets with a file whose name or path contains the typed text.</p>
+<ul>
+<li><b>Name or path</b>: for example <code>app.jsp</code> or <code>billing/invoice</code>. The text is looked for in the path in the repository and in the path from the project's folder; upper and lower case and the kind of slash do not matter.</li>
+<li><b>It works together with the IDE's search</b>: when both fields are filled in, a changeset must match both. Clear the field to see the whole list again.</li>
+<li><b>All files stay visible</b>: the changed-files list still shows every file of the selected changeset.</li>
+<li><b>Only the loaded changesets are searched</b>, including those loaded later; nothing is requested from the server.</li>
+</ul>
+<h2>1.1.0</h2>
+<p>Released 2026-12-15.</p>
+<h3>Every CVS command reports a CVS root in offline mode</h3>
+<p>A CVS root goes into offline mode when its login is cancelled or the IDE works offline. 1.0.16 made Update and Commit report such a root. The other CVS commands still sent nothing to the server and ended with an empty result or as if they had succeeded. Every command now fails with "The CVS command did not run: the CVS root is in offline mode." and the way to turn it off, <b>VCS → CVS → Toggle Offline Mode</b>. The working copy and the repository are untouched.</p>
+<ul>
+<li><b>Annotate and History</b> report the offline root instead of showing an empty annotation or an empty list of revisions. The content of a revision opened from History reports it too, instead of an internal error.</li>
+<li><b>Create Tag, Create Branch, Delete Tag, Edit, Unedit, Get and Check Status</b> report it instead of ending without an error although nothing was done.</li>
+<li><b>The tag chooser</b> says "Cannot load tags: " followed by the offline message instead of "No tags found".</li>
+<li><b>Rollback</b> that has to take a file from the repository reports a failure and leaves the file as it was. Until now it reported the restore as completed.</li>
+<li><b>A failed History load is shown in the History tab</b>, whatever its cause, instead of an empty list with the error in the CVS tool window.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li><b>The password inside a CVS root is hidden whatever characters it contains.</b> A password written into the root, as in <code>:pserver:user:password@host:/path</code>, was shown whole in error messages, <b>Show Details</b> and the IDE log when it contained a <code>/</code>. It is now hidden in every form of the root the plugin accepts, in the technical lines of the CVS tool window and in the log lines of tag loading too.</li>
+</ul>
+<h2>1.0.16</h2>
+<p>Released 2026-12-15.</p>
+<h3>The remaining CVS error dialogs say what happened and what to do</h3>
+<p>1.0.15 reworded the errors of CVS commands. The error dialogs outside the commands still showed raw text, such as an exception message, "wrong remote repository" or the whole content of a <code>CVS/Entries</code> file. They now use the same user-oriented texts.</p>
+<ul>
+<li><b>A CVS root that cannot be used is named with the form to enter</b>, under the title "Invalid CVS Root": the root is empty, the connection method is missing or not supported, the user, host or repository path cannot be read, or the root is a local repository, which LibreCVS does not support. The message shows the form <code>:pserver:user@host:/path/to/repository</code>.</li>
+<li><b>Test Connection</b> in the CVS root settings reports a failed connection or login with the same messages as the CVS commands, for example that the server did not answer within 10 seconds, instead of "Authentication canceled" or the raw text of the CVS library.</li>
+<li><b>The Next button of the Checkout and Import wizards now reports a failed login</b> in a "CVS Login" dialog. Until now the wizard just did not advance and showed nothing. A password prompt you cancel yourself opens no dialog. A repository tree that cannot be read is reported with the user-oriented text too.</li>
+<li><b>A damaged <code>CVS/Entries</code> file is reported by a notification</b>, one per directory, instead of a dialog that showed the whole file. The notification says that the CVS state of the directory's files is unknown and what to do; <b>Show Details</b> holds the content of the file.</li>
+<li><b>The Local Content Baseline actions</b> (Clear, Create, Verify) say which file cannot be read or written and what to do. Verify on a CVS root in offline mode says so and leaves the existing baseline unchanged.</li>
+<li><b>The tag chooser reports a failed tag loading once</b>, in its own dialog, as "Cannot load tags: " followed by the user-oriented text; until now the same failure was shown twice.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li><b>Update and Commit on a CVS root in offline mode now report it.</b> Until now both sent nothing to the server and finished without an error, as if they had succeeded. They now fail with "The CVS command did not run: the CVS root is in offline mode." and the way to turn it off, <b>VCS → CVS → Toggle Offline Mode</b>. The working copy and the repository are untouched.</li>
+</ul>
+<h2>1.0.15</h2>
+<p>Released 2026-12-15.</p>
+<h3>CVS errors say what happened and what to do</h3>
+<p>A failed CVS operation used to show the raw text of the CVS library, such as "Timeout while trying to connect to host", or pointed to the IDE log. The message now says what happened and what to do next.</p>
+<ul>
+<li><b>Connection and login problems are named</b>: the server did not answer within 10 seconds, the connection was refused or lost, the server name is not known, the login was refused, or the CVS root is in offline mode. The message names the server and the next step, for example to check the network or VPN, to enter the password again, or to turn offline mode off with <b>VCS → CVS → Toggle Offline Mode</b>.</li>
+<li><b>A message of the CVS server is quoted as it is</b> after "The CVS server reported:", and for the common ones the plugin adds what to do, for example "Update the file and commit again." after a failed up-to-date check.</li>
+<li><b>The same wording everywhere</b>: the CVS Error dialog, the CVS tool window, the errors of Commit, Update, Annotate and History, and the plugin's own notifications. The CVS tool window shows the technical text under the message.</li>
+<li><b>Show Details</b> in the notifications of a failed Rollback, a failed tag loading, Browse CVS Repository and storing the password opens a window with the technical text of the error and a <b>Copy</b> button, to send with a problem report.</li>
+<li><b>Retry</b> in the notifications of a failed Rollback, a failed branch list refresh and a failed tag loading runs the same operation again.</li>
+<li><b>A failed tag loading in the Repository tab is now reported</b> with a notification that names the module; until now it was only written to the IDE log.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li><b>Rollback of a modified file works without the CVS server.</b> When the plugin has no copy of the file kept after a diff, Rollback now restores a file edited in the IDE from Local History, at once and without a connection. Until now it asked the server and failed when the server could not be reached. The server is asked only when neither local source has the content, and always for a file that is the result of a merge.</li>
+<li><b>A failed Rollback names the cause</b> instead of "CVS restore finished with 1 error(s). See the IDE log for details."; the files that were not received stay as they were.</li>
+</ul>
+<h2>1.0.14</h2>
+<p>Released 2026-12-08.</p>
+<h3>Copy File List: each file in one list</h3>
+<ul>
+<li><b>Copy File List now puts each file into one list only.</b> The first list holds the files whose revision carries the current weekly tag; the others (no tag, or another tag such as last week's) follow only under <code>Not tagged &lt;tag&gt;:</code>. Until now every file was in the first list and the untagged ones were repeated under the header.</li>
+<li>When no file carries the weekly tag, the copied text starts with the header; when every file carries it, there is no header.</li>
+<li>Files whose module tags cannot be read stay in the first list, and the warning still says the not-tagged list may be incomplete. The order, the paths, removed files and several selected changesets work as before.</li>
+</ul>
+<h2>1.0.13</h2>
+<p>Released 2026-12-08.</p>
+<h3>Copy File List for several changesets</h3>
+<ul>
+<li><b>Copy File List now works for several selected changesets</b> in the <b>Repository</b> tab of the Version Control tool window, for example all the commits of one task: their files are copied as one list, each file once, in the order of the changed-files tree.</li>
+<li><b>The newest revision of a file among the selected changesets decides</b>: a file that this revision removed is left out, so a file added and removed inside the selection is not listed; the <code>Not tagged &lt;tag&gt;:</code> list checks the weekly tag on that revision.</li>
+<li><b>Missing tags are loaded in one background task</b> for all the repositories and modules involved, with a progress you can cancel.</li>
+<li>With one changeset selected, the action copies exactly what it did before.</li>
+</ul>
+<h2>1.0.12</h2>
+<p>Released 2026-12-08.</p>
+<h3>Copy File List in the Repository tab's context menu</h3>
+<ul>
+<li><b>Copy File List now appears in the context menu of a changeset in the Repository tab</b> of the Version Control tool window, right after <b>Undo This Changeset</b>. In 1.0.11 the action was missing from that menu, so the file list of a commit could not be copied.</li>
+<li>What the action copies is unchanged; it is not added to the tab's toolbar.</li>
+</ul>
+<h2>1.0.11</h2>
+<p>Released 2026-12-08.</p>
+<h3>Copy File List</h3>
+<p>A new action, <b>Copy File List</b>, in the context menu of a changeset in the <b>Repository</b> tab of the Version Control tool window puts the files of that commit into the clipboard — for example to collect a fix's files before a release and see which of them still lack this week's tag.</p>
+<ul>
+<li><b>One file per line, in the order of the changed-files tree</b>: the path from the project's folder, or <code>/</code> and the repository path for a file outside the project's working copies. Files the commit removed are left out.</li>
+<li><b>Files without the weekly tag are listed again</b>: when some files' revisions in this commit do not carry the current week tag (<code>Dwwyyyy</code>), an empty line, <code>Not tagged &lt;tag&gt;:</code> and those files follow.</li>
+<li><b>Tags are loaded first when needed</b>, in the background with a progress you can cancel. If they cannot be read, the file list is still copied and a warning says the not-tagged list may be incomplete.</li>
+<li>Enabled for one selected changeset; nothing is written to the working copy or the repository.</li>
+</ul>
+<h2>1.0.10</h2>
+<p>Released 2026-12-04.</p>
+<h3>Cancelling a login</h3>
+<ul>
+<li><b>A cancel during the pserver login ends the operation at once.</b> When the server accepted the connection but did not answer the login, a cancel in the progress (or closing the project) used to wait up to the connection timeout, five minutes by default. A branch list load, update, switch or checkout that is still logging in now stops within about a second and is reported as cancelled, not as an error.</li>
+<li>Without a cancel the login still waits up to the connection timeout, and a slow answer is accepted as before.</li>
+</ul>
+<h3>Turning CVS off and on again</h3>
+<ul>
+<li><b>No IDE error when CVS is activated again in a project.</b> Removing the project's last CVS mapping and adding one again in the same session no longer reports an error, and CVS file tracking (adding and removing files in CVS automatically) keeps working without reopening the project.</li>
+</ul>
+<h3>Cancelling Shelve and Switch</h3>
+<ul>
+<li><b>A cancel while the edits are shelved leaves no stray shelf.</b> The shelves of <b>Shelve and Switch</b> or <b>Shelve and Update</b> already written are taken off the shelf, since the edits are still in the working copy. If a shelved file changed in the meantime, that shelf stays and the notification names it to unshelve.</li>
+<li><b>A cancel after the edits were shelved still says where they are.</b> The edits are unshelved back, and the notification names every shelf and whether it was restored.</li>
+</ul>
+<h2>1.0.9</h2>
+<p>Released 2026-12-04.</p>
+<h3>Tags in the Repository tab</h3>
+<p>The <b>Repository</b> tab of the Version Control tool window now shows which tags a commit carries, without running <code>cvs log</code> by hand.</p>
+<ul>
+<li><b>Each commit row lists its tags</b>: every tag that points exactly at the revision of one of its files, followed by how many of its files carry no tag, for example <code>D482026, TEST · 3 untagged</code>. The same text is in the new <b>Tags</b> column (Details popup, Group by, Browse Changes).</li>
+<li><b>The changed files of a selected commit show their own tags</b>; a file whose revision has no tag is shown in red. <b>Show History</b> in that file list's context menu opens the file's CVS history.</li>
+<li><b>Read in the background</b> with one header-only <code>rlog</code> of the module when the tab opens and when it loads the history. Put on Tag and a commit with a tag (also the weekly tag) update the shown tags at once.</li>
+<li>Branch tags and the plugin's merge-point tags (<code>…_MERGING_…</code>, <code>…_MERGED_…</code>) are never shown.</li>
+</ul>
+<h3>Merge This Changeset into Current and Undo This Changeset</h3>
+<p>Two new actions in the <b>Repository</b> tab, on its toolbar and in a changeset's context menu after <b>Update to This Changeset…</b>, bring the changes of one committed changeset into the working copy or take them out of it — for example to carry a fix from a branch to the trunk or to another branch.</p>
+<ul>
+<li><b>Keyword-safe.</b> Each file is joined by CVS with keyword expansion off, so an expanded <code>$Header$</code> or <code>$Id$</code> does not cause conflicts; afterwards each file gets back its own keyword option, and no sticky <code>-kk</code> remains.</li>
+<li><b>Trunk and branch changesets.</b> Enabled for one selected changeset, whatever branch it was committed on; changed, added and removed files are handled.</li>
+<li><b>Every root that can take it</b>: each CVS root of the project on the changeset's repository that is on the trunk or a branch. A root on a tag or a date, with files on another branch or without the changeset's files is skipped with the reason.</li>
+<li><b>Uncommitted changes in the changeset's files are confirmed once</b>; changes in other files are not asked about.</li>
+<li><b>Nothing is committed and no tag is moved.</b> One notification lists merged, skipped, failed and conflicting files, with <b>Resolve Conflicts…</b>, and the files the join also brought up to the head of their branch. The run can be cancelled.</li>
+</ul>
+<h3>Shelve and Switch</h3>
+<p>When the working copy has uncommitted changes, <b>Switch</b>, <b>Back to Trunk</b>, <b>Update to This Changeset…</b> and <b>New Branch…</b> → <b>Use Existing</b> with <b>Switch to the branch</b> offer a third answer next to carrying the edits over and Cancel.</p>
+<ul>
+<li><b>Shelve and Switch</b> (<b>Shelve and Update</b> for Update to This Changeset) puts the modified files on the IDE shelf (one shelf per change list, named <code>LibreCVS: before switch to &lt;target&gt;</code>), switches a clean working copy and then unshelves the edits into the change lists they came from.</li>
+<li>The notification names the shelf and says whether everything came back; what could not be restored stays on the shelf. A failed or conflicting switch still brings the edits back.</li>
+<li><b>Switch</b> (carry the edits over) stays the default answer.</li>
+</ul>
+<h3>Branch operations can be cancelled</h3>
+<ul>
+<li><b>Switch, Back to Trunk, Update to This Changeset and Merge into Current show a cancel button</b> in the IDE progress. A cancel stops before the next root or inside the running CVS command.</li>
+<li><b>One report after a cancel</b>: the roots already done, the interrupted root as cancelled (it may be partly switched, updated or merged; running the same action again finishes it) and the roots not reached as skipped. A cancelled merge root is tracked as an unfinished merge.</li>
+<li><b>Branch list loads show progress</b> ("Loading CVS branches") and can be cancelled; they stop when the project closes.</li>
+</ul>
+<h3>Actions in the notifications</h3>
+<ul>
+<li><b>Resolve Conflicts…</b> in the report of a switch, Back to Trunk, New Branch…, a merge or Update to This Changeset opens the merge dialog for the files that still have conflicts.</li>
+<li><b>Show Merge</b> opens the branch popup when a root was skipped for its unfinished merge, where Complete Merge and Forget Merge are.</li>
+<li><b>Back to Trunk</b> in the report of Update to This Changeset puts the updated working copies back on the trunk.</li>
+</ul>
+<h3>Clearer reports and dates</h3>
+<ul>
+<li><b>Binary files in a merge</b>: CVS replaces a binary file that a merge changes and keeps the old one as <code>.#&lt;file&gt;.&lt;revision&gt;</code>. Merge into Current and the changeset merge now list such files under "Binary files replaced by the merged revision, check them" with the backup's name, instead of calling every one a conflict.</li>
+<li><b>Dates in your time zone.</b> The branch indicator and the commit window show a sticky date in the IDE's time zone (the tooltip adds the UTC time); the Update to This Changeset dialog names the time in your zone. The date sent to the server stays in UTC. A date update is called an update, not a switch.</li>
+<li><b>A failed Refresh Branch List is visible</b>: the popup shows <code>Last refresh failed: …</code> under the root and a warning notification names each failed root; the old list is kept.</li>
+<li><b>An offline root is reported as failed</b> ("CVS command did not run"), not as switched or updated, when the login was cancelled or the IDE is in offline mode.</li>
+</ul>
+<h3>Faster branch operations</h3>
+<ul>
+<li><b>Shorter waits before the prompts</b> of Merge, Delete Branch and Switch: the plugin reuses its current count of mixed files instead of walking whole working copies, and checks for uncommitted changes without a full rescan of the change list.</li>
+<li><b>Shorter waits after a switch or merge</b>: only the files the update reported are reloaded, not the whole root.</li>
+<li><b>Less disk work</b> after a change of the CVS mappings and while a CVS command runs, and progress texts change at most a few times a second.</li>
+<li>If the IDE's change list is still updating, the uncommitted-changes question is still asked and says so.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li><b>Merge into Current no longer fails on a binary file</b>, and no longer overwrites an unversioned local file that is in the way of a file the merge adds: that file is reported (<code>move away &lt;name&gt;; it is in the way</code>) and the rest is merged.</li>
+<li><b>No sticky <code>-kk</code> on untouched files after Merge into Current.</b> Files the merge did not change get back their keyword option, and their keywords are expanded again.</li>
+<li><b>Sticky dates are read correctly.</b> An afternoon date written by CVS was read 12 hours off (and shifted by the time zone) by some operations and captions.</li>
+<li><b>A failing branch operation shows a LibreCVS error notification</b> naming the failure, instead of an IDE error. While Update Project runs, branch actions are disabled.</li>
+<li><b>Resolve Conflicts…</b> right after resolving a file no longer opens the merge dialog for it again.</li>
+<li><b>Tracked subdirectories are no longer taken for separate CVS roots</b> for a moment during a CVS update or commit.</li>
+<li><b>No IDE error</b> after a CVS checkout opens the new project, and none when the IDE unloads or updates the plugin.</li>
+<li><b>Icons</b> on the Repository tab's toolbar and in the changeset context menu instead of placeholders.</li>
+</ul>
+<h2>1.0.8</h2>
+<p>Released 2026-12-02.</p>
+<h3>The Update options open when a date, tag or merge is saved</h3>
+<p><b>VCS → Update Project</b> uses the options saved in the Update dialog, and by default the IDE shows that dialog only when Shift is held. A date, a branch or tag, or a merge picked there once was applied to every later update without being seen.</p>
+<ul>
+<li><b>The options open before the update, even without Shift,</b> when the saved options hold a date (<b>By date</b>), a branch or tag (<b>By tag</b>), or a merge (<b>Merge with branch</b>, <b>Merge two branches</b>).</li>
+<li><b>OK</b> runs the update with the options as they are in the dialog. <b>Cancel</b> stops it: nothing is sent to the server and the working copy does not change.</li>
+<li><b>Without a date, tag or merge</b> the update starts at once, as before. If the IDE shows the options itself (Shift held, or the dialog set to always show), the plugin opens no second dialog.</li>
+<li><b>The date is sent in UTC.</b> The date picked in the dialog reaches the server as that moment in UTC, so the result is the same whatever time zone the CVS server or the IDE runs in.</li>
+</ul>
+<h3>CVS roots are no longer re-scanned at every IDE start</h3>
+<p>The plugin keeps the last list of CVS roots in the project's workspace file and reuses it when the project opens.</p>
+<ul>
+<li><b>An unchanged project opens without walking its folders</b>: the plugin only checks the stored roots.</li>
+<li><b>Only what changed is scanned</b>: a newly mapped folder, a new content root, or a stored root that is no longer a CVS working copy. Removed mappings need no scan.</li>
+<li><b>Each folder's CVS files are read once per scan</b>, and a scan waits while a CVS command (update, checkout, commit) is running, instead of reading half-written admin files.</li>
+<li><b>A failed scan is retried</b> a few times instead of leaving the project without CVS roots.</li>
+<li>The first start after installing 1.0.8 scans the project once.</li>
+</ul>
+<h3>Built for IntelliJ IDEA 2026.3</h3>
+<p>LibreCVS 1.0.8 is compiled and tested against IntelliJ IDEA 2026.3 and checked with the IntelliJ Plugin Verifier against 2026.1, 2026.2 and 2026.3.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>No freeze when a new file is added automatically.</b> When the IDE itself writes a file into a working copy (for example a module's <code>.iml</code>), the automatic add — the "Add to CVS?" question and the add — now runs after the file is written. The IDE no longer freezes for several seconds, and no plugin error is reported.</li>
+<li><b>No stray CVS roots on Windows</b> when the repository holds two directories whose names differ only in case (<code>TIN</code> and <code>tin</code>): they stay part of their parent's working copy.</li>
+<li><b><code>CVS/Entries</code> is replaced in one step.</b> A tracked subdirectory is no longer taken for a new CVS root for a moment while CVS rewrites its admin files.</li>
+<li><b>No progress error after Update Project.</b> IntelliJ IDEA 2026.x no longer reports a plugin error when CVS processes more files than it estimated.</li>
+</ul>
+<h2>1.0.7</h2>
+<p>Released 2026-11-27.</p>
+<h3>Update to This Changeset…</h3>
+<p>The <b>Repository</b> tab of the Version Control tool window has a new action, <b>Update to This Changeset…</b>, on its toolbar and in a changeset's context menu, next to <b>Put on Tag…</b>. It brings the working copy back to how the trunk looked right after the selected commit, for example to rebuild or check an older state, without typing a date into the Update dialog.</p>
+<ul>
+<li><b>Whole project or one folder.</b> <b>Whole project</b> (the default) updates every CVS working copy of the project that uses the commit's repository; <b>One folder</b> updates a CVS folder inside one of them.</li>
+<li><b>Exactly the selected commit.</b> The working copy gets the trunk as of the commit's last file revision: every file of the commit is included, nothing committed later is.</li>
+<li><b>Independent of time zones.</b> The date is sent to the server in UTC; the dialog shows the time in your zone and in UTC.</li>
+<li><b>Sticky date, one click back.</b> The working copy is sticky on that date and the branch indicator shows it; commits are not possible there. <b>Back to Trunk</b> in the branch popup returns to the latest revisions.</li>
+<li><b>Same safeguards as a branch switch</b>: uncommitted changes are confirmed first, a root with an unfinished merge is skipped, and one notification reports updated, skipped, conflicting and failed roots.</li>
+<li><b>Trunk only.</b> Available for one commit made on the trunk while no CVS root of the project is on a branch or a tag.</li>
+</ul>
+<h2>1.0.6</h2>
+<p>Released 2026-11-24.</p>
+<h3>Reliable checkout</h3>
+<p><b>Get from Version Control → CVS</b> no longer loses a whole checkout because of one bad file.</p>
+<ul>
+<li><b>A file that cannot be received is skipped, and the checkout goes on</b>, for example a file locked by another program or a write that fails part-way. Every other file arrives with its own content.</li>
+<li><b>A server abort keeps what arrived.</b> The files received so far stay in the working copy.</li>
+<li><b>One dialog at the end instead of error pop-ups.</b> It lists each file that could not be received, with the reason, and asks whether to create the project. <b>Create Project</b> opens it; <b>Don't Create</b> leaves the files on disk. A checkout without problems shows no dialog.</li>
+<li><b>The project opens after a CVS checkout in IntelliJ IDEA 2026.x.</b> Before, checkout finished but no project was opened.</li>
+</ul>
+<h2>1.0.5</h2>
+<p>Released 2026-11-18.</p>
+<h3>Delete Branch…</h3>
+<p>Every branch submenu in the branch popup, except the current branch's, has <b>Delete Branch…</b>. It deletes the branch tag from the CVS repository, together with the merge-point tags LibreCVS created for this branch (<code>&lt;BR&gt;_MERGED_&lt;X&gt;</code>, <code>&lt;BR&gt;_MERGING_&lt;X&gt;</code>, <code>&lt;X&gt;_MERGED_&lt;BR&gt;</code>, <code>&lt;X&gt;_MERGING_&lt;BR&gt;</code>). No other tag is touched; the branch's revisions stay in the repository and your working copies do not change.</p>
+<ul>
+<li><b>From the top of the popup</b> the branch is deleted in every CVS root; <b>from a root's submenu</b> in that root only.</li>
+<li><b>Two confirmations.</b> First the plugin reads the branch on the server and shows how many files in each root have changes not merged through the plugin, and which merge-point tags will be deleted. Then it warns that the deletion cannot be undone and that working copies on the branch stop updating.</li>
+<li><b>Roots that must keep the branch are skipped</b>, with the reason: the root is on the branch, has files on another branch, has an unfinished merge of this branch, or shares its repository module with such a root.</li>
+<li><b>A failure in one root does not stop the others</b>; one notification lists deleted, skipped and failed roots.</li>
+</ul>
+<h2>1.0.4</h2>
+<p>Released 2026-11-16.</p>
+<ul>
+<li><b>Resolve works for CVS merge conflicts.</b> The <b>Resolve</b> link in the Commit tool window and <b>VCS → Resolve Conflicts…</b> now open the merge dialog. Both sides of a conflict are shown in the file's own encoding (for example windows-1251), the file's final line break is kept, and after <b>Apply</b> the file leaves the conflict state.</li>
+</ul>
+<h2>1.0.3</h2>
+<p>Released 2026-11-16.</p>
+<ul>
+<li><b>No more IDE freezes on a slow CVS server.</b> CVS operations (tagging, history, Annotate, branch merges) no longer hold the IDE's read lock while they wait for the server, so the UI stays responsive.</li>
+</ul>
+<h2>1.0.2</h2>
+<p>Released 2026-11-16.</p>
+<ul>
+<li><b>Commit from the Commit tool window.</b> CVS projects now commit from the non-modal Commit tool window (Alt+0) instead of the modal commit dialog. If an IDE build changes the internal API behind that mode, CVS falls back to the IDE's own commit mode instead of failing.</li>
+<li><b>No deprecated-settings errors.</b> The Import into CVS wizard and the first SSH connection no longer report a plugin error about deprecated settings components.</li>
+</ul>
+<h2>1.0.1</h2>
+<p>Released 2026-11-15.</p>
+<ul>
+<li><b>Commit and tag with the current week.</b> A new commit option tags the committed files <code>Dwwyyyy</code> (ISO 8601 week and year, for example <code>D462026</code>) and moves the tag on every commit of the week; other files keep it where it was.</li>
+<li><b>IntelliJ IDEA 2026.1 supported.</b> The earliest compatible version goes down from 2026.2 to 2026.1, still with no upper bound.</li>
+<li><b>Faster checkout on Windows.</b> The read-only state of received files is read and set directly on disk, which removes most of the time a large checkout spent per file.</li>
+<li><b>No error on the first CVS operation</b> (for example a checkout) in IntelliJ IDEA 2026.x.</li>
+<li><b>Rolling back deleted files</b> no longer shows a false "CVS restore finished with errors" balloon or logs protocol warnings.</li>
+<li><b>Plugin page:</b> the description states the Open Source commitment, the origin in OpenCVS and the differences from it, and links to https://devlab.by; the vendor is Pet Projects DevLab.</li>
+</ul>
+<h2>1.0.0</h2>
+<p>Released 2026-11-15. The first release under the name LibreCVS, plugin ID <code>librecvs</code>, for IntelliJ IDEA 2026.2 and later. An earlier test build under another name must be removed by hand.</p>
+<ul>
+<li><b>CVS operations from OpenCVS</b> release <code>262.0.8</code>: connections over <code>pserver</code>, <code>ext</code> and <code>ssh</code>, status, update, commit with a tag, Annotate, history, branches, tags and checkout.</li>
+<li><b>No external programs.</b> Local repositories (<code>:local:</code> or a bare path as CVSROOT) are rejected instead of running a <code>cvs</code> executable.</li>
+<li><b>Cyrillic directory names</b> of working copies are recognized in UTF-8 and in the encoding set in the CVS settings, and a CVS directory mapping is valid on any directory of a working copy.</li>
+<li><b>Put on Tag…</b> in the Repository view tags the files of a commit from the repository history, without a working copy, optionally moving an existing tag.</li>
+<li><b>Branch indicator</b> in the main toolbar, the status bar and the commit window: trunk, branch, tag or date per CVS root, mixed working copies marked, a warning where a commit is impossible.</li>
+<li><b>Branch popup</b> from the indicator: New Branch…, Switch and Back to Trunk over all CVS roots at once or per root, with a remembered branch list, search, and confirmations for uncommitted changes and partial branches.</li>
+<li><b>Merge into Current</b> of a branch or the trunk over the roots, with merge-point tags in the repository so a repeated merge brings only new changes; an unfinished merge is shown and can be completed or forgotten.</li>
+</ul>
+]]></change-notes>
+    </idea-plugin>
+  </category>
+</plugin-repository>

@@ -12,16 +12,19 @@ The plugin cannot be installed next to OpenCVS or JetBrains' CVS plugin: they re
 The plugin is published in a custom plugin repository. Add it once; after that the IDE offers updates by itself.
 
 1. Open **Settings → Plugins**, click the gear icon next to the tabs and choose **Manage Plugin Repositories…**.
-2. Click **+**, enter `https://devlab.by/plugins/updatePlugins.xml` and click **OK**.
+2. Click **+**, enter `https://raw.githubusercontent.com/pet-projects-devlab/librecvs/main/updatePlugins.xml`
+   and click **OK**.
 3. On the **Marketplace** tab find **LibreCVS**, click **Install** and restart the IDE.
 
-To install without the repository, download [LibreCVS-1.1.5.zip](https://devlab.by/plugins/LibreCVS-1.1.5.zip)
+The former address `https://devlab.by/plugins/updatePlugins.xml` keeps working; there is no need to replace it.
+
+To install without the repository, download [LibreCVS-1.1.5.zip](https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.5/LibreCVS-1.1.5.zip)
 and choose **Install Plugin from Disk…** in the same gear menu.
 
 ## User guide
 
-- [English (PDF)](https://devlab.by/plugins/LibreCVS-guide-en.pdf)
-- [Russian (PDF)](https://devlab.by/plugins/LibreCVS-guide-ru.pdf)
+- [English (PDF)](https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-en.pdf)
+- [Russian (PDF)](https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-ru.pdf)
 
 ## Where the code comes from
 
@@ -43,6 +46,9 @@ This repository adds:
   vendor "Pet Projects DevLab", since-build 261, no until-build). The upstream descriptor itself is not edited.
   The version is declared only here; `buildPlugin` also writes `build/distributions/updatePlugins.xml` for the
   plugin repository and logs the ZIP's SHA-256.
+- `updatePlugins.xml`: the plugin repository file that the IDE reads from GitHub, a committed copy of the generated one.
+  After a change of the version, the description or the change notes run `./gradlew updateRepositoryFile` and commit it;
+  `PackagingTest` fails on a stale copy.
 - `CHANGE-NOTES.html`: the change notes ("What's New" in the IDE and in `updatePlugins.xml`), one `<h2>` section
   per version, newest first; a release adds its section at the top.
 - `src/test/kotlin`: tests of root detection, registration, connections and packaging.

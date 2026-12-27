@@ -66,8 +66,8 @@ class VcsRegistrationTest {
                 "<p><b>LibreCVS is truly committed to the Open Source movement and recognizes no sanctions.</b></p>\n" +
                     "<p>Plugin homepage: <a href=\"https://devlab.by\">https://devlab.by</a></p>\n" +
                     "<p>Source code: <a href=\"https://github.com/pet-projects-devlab/librecvs\">https://github.com/pet-projects-devlab/librecvs</a></p>\n" +
-                    "<p>User guide: <a href=\"https://devlab.by/plugins/LibreCVS-guide-en.pdf\">English (PDF)</a>, " +
-                    "<a href=\"https://devlab.by/plugins/LibreCVS-guide-ru.pdf\">Russian (PDF)</a></p>",
+                    "<p>User guide: <a href=\"https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-en.pdf\">English (PDF)</a>, " +
+                    "<a href=\"https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-ru.pdf\">Russian (PDF)</a></p>",
             ),
             description,
         )
