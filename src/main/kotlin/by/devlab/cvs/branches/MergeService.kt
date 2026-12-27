@@ -180,7 +180,7 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
             stuck.add(key(root))
             return BranchReport(
                 title, emptyList(), emptyList(), emptyList(), listOf(name to error.text), details = listOfNotNull(error.details?.let { name to it }),
-                retry = if (fromCvs) ({ BranchOperations.getInstance(project).queue("Completing CVS merge") { complete(root) } }) else null,
+                retry = if (fromCvs) ({ BranchOperations.getInstance(project).queue("Completing CVS merge") { completeAgain(root, merge) } }) else null,
             )
         }
         stuck.remove(key(root))
@@ -234,6 +234,20 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
         val report = moveMergePoint(root) ?: return null
         CvsRunner.notify(project, report)
         return report
+    }
+
+    /**
+     * Retry of a failed [complete]: only while [merge] is still [root]'s unfinished one, since its notification may be
+     * older than another merge, whose merge point must not move unasked.
+     */
+    private fun completeAgain(root: Path, merge: UnfinishedMerge) {
+        val now = unfinished(root)
+        if (now != null && now.source == merge.source && now.target == merge.target && now.snapshot == merge.snapshot) {
+            complete(root)
+            return
+        }
+        val skipped = listOf(BranchSwitcher.rootName(root) to "this merge is no longer unfinished; nothing was changed")
+        CvsRunner.notify(project, BranchReport("Merge of ${merge.source} into ${merge.target}", emptyList(), skipped, emptyList(), emptyList()))
     }
 
     /** Forget Merge: forgets [root]'s unfinished merge without moving its merge point and reports it (decision 8). */

@@ -34,10 +34,11 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
     /**
      * Retry of a report: makes [request]'s branch in [tagRoots] and only switches [switchRoots], whose branch was made,
      * one after the other in one branch operation, since two queued ones would refuse each other; each part reports.
+     * Cancelled at a question of the first part, it changes nothing.
      */
     private fun retry(request: NewBranchRequest, tagRoots: List<Path>, switchRoots: List<Path>) {
         BranchOperations.getInstance(project).queue(TITLE) {
-            if (tagRoots.isNotEmpty()) create(tagRoots, request)?.let { CvsRunner.notify(project, it) }
+            if (tagRoots.isNotEmpty()) CvsRunner.notify(project, create(tagRoots, request) ?: return@queue)
             if (switchRoots.isNotEmpty()) BranchSwitcher(project, prompts).switch(SwitchTarget.Branch(request.name), switchRoots)
         }
     }
