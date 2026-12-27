@@ -6,6 +6,7 @@ import by.devlab.cvs.TestData
 import by.devlab.cvs.branches.BranchFixtures.refreshed
 import by.devlab.cvs.branches.BranchFixtures.stillUpdating
 import com.intellij.cvsSupport2.CvsVcs2
+import com.intellij.cvsSupport2.connections.CvsRootException
 import com.intellij.cvsSupport2.cvshandlers.CommandCvsHandler
 import com.intellij.ide.impl.OpenProjectTask
 import com.intellij.notification.Notification
@@ -224,6 +225,20 @@ class BranchSwitchTest {
         } finally {
             operations.finish()
         }
+    }
+
+    // Review focus: an exception that is no CVS error still has details, without the password it quotes.
+    @Test
+    @DisplayName("Details of an unexpected exception hide the password")
+    fun detailsOfAnUnexpectedExceptionHideThePassword() {
+        val cvsRoot = ":pserver:alice:hidden-word@127.0.0.1"
+        val cause = CvsRootException("cannot use $cvsRoot", CvsRootException.Reason.ADDRESS, cvsRoot)
+
+        val failure = CvsRunner.Failure.of(IllegalStateException("the root cannot be read", cause))
+
+        assertEquals("the root cannot be read", failure.text)
+        assertTrue("CvsRootException" in failure.details!!, failure.details)
+        assertFalse("hidden-word" in failure.details!!, failure.details)
     }
 
     // Review focus: the notification outlives its project in the IDE's list.
@@ -630,6 +645,32 @@ class BranchSwitchTest {
     }
 
     @Test
+    @DisplayName("Retry after a shelving failure")
+    fun retryAfterAShelvingFailure() {
+        val (a, b) = roots("shelve-retry", branches = listOf("BR_RELEASE"))
+        TestData.edit(a.resolve(ONE), "one, alice's edit\n".toByteArray())
+        prompts.confirmSwitch = SwitchChoice.SHELVE_AND_SWITCH
+        var calls = 0
+        val failingFirst = ShelvedSwitch(project.get()) { changes, name ->
+            if (++calls == 1) throw IOException("the shelf cannot be written")
+            ShelveChangesManager.getInstance(project.get()).shelveChanges(changes, name, false)
+        }
+        val (_, failed) = notified {
+            BranchSwitcher(project.get(), prompts, failingFirst).switch(SwitchTarget.Branch("BR_RELEASE"), listOf(a, b))
+        }
+        assertEquals(listOf("Retry", "Show Details"), BranchFixtures.actions(failed))
+        val question = prompts.asked.single()
+
+        val again = BranchFixtures.retried(project.get(), failed)
+
+        println(shown(again))
+        assertEquals(listOf(question, question), prompts.asked, "the uncommitted changes are asked about again")
+        assertSticky(a, "BR_RELEASE")
+        assertSticky(b, "BR_RELEASE")
+        assertEquals("one, alice's edit\n", TestData.text(a.resolve(ONE), Charsets.UTF_8))
+    }
+
+    @Test
     @DisplayName("Cancel while shelving leaves no shelf")
     fun cancelWhileShelvingLeavesNoShelf() {
         val (a, b) = roots("cancel-shelve", branches = listOf("BR_RELEASE"))
@@ -760,6 +801,7 @@ class BranchSwitchTest {
         assertTrue(report.failed.all { it.second.startsWith("could not revert the shelved files: ") }, "${report.failed}")
         assertEquals(emptyList<String>(), report.switched)
         assertTrue(text.contains("could not revert the shelved files: "), text)
+        assertTrue("ConnectException" in BranchFixtures.details(notification), "the details hold the revert's technical text")
         assertTrue(text.contains("Shelved as 'LibreCVS: before switch to BR_RELEASE': restored"), text)
     }
 
