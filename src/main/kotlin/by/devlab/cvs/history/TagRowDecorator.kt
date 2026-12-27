@@ -15,6 +15,7 @@ import com.intellij.openapi.vcs.changes.committed.CommittedChangeListDecorator
 import com.intellij.openapi.vcs.changes.committed.CommittedChangesTreeBrowser
 import com.intellij.openapi.vcs.changes.committed.DecoratorManager
 import com.intellij.openapi.vcs.changes.committed.VcsCommittedViewAuxiliary
+import com.intellij.openapi.vcs.changes.ui.ChangesTree
 import com.intellij.openapi.vcs.versionBrowser.CommittedChangeList
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
@@ -27,6 +28,7 @@ import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.Icon
+import javax.swing.JComponent
 import javax.swing.JLabel
 
 /**
@@ -97,7 +99,7 @@ class TagRowDecorator(private val project: Project) : CommittedChangeListDecorat
             Disposer.register(tags, listening)
             tags.addListener(listening) {
                 // Not after the panel is gone: a repaint queued before its dispose is dropped.
-                ApplicationManager.getApplication().invokeLater({ manager.repaintTree() }, ModalityState.any()) { closed.get() }
+                ApplicationManager.getApplication().invokeLater({ showTags(manager) }, ModalityState.any()) { closed.get() }
             }
             manager.install(decorator)
             if (manager is CommittedChangesTreeBrowser) ChangesetRowRenderer.install(project, manager, decorator)
@@ -115,6 +117,17 @@ class TagRowDecorator(private val project: Project) : CommittedChangeListDecorat
                 Disposer.dispose(listening)
                 roots.forEach(tags::panelClosed)
             }, listOf(fileFilter.action))
+        }
+
+        /**
+         * Shows the current tags in [manager]: a repaint for the commit rows, a rebuild for the changed files, whose nodes
+         * read their tags once, when they are created (team-features-settings design decision 11). The selected files and
+         * the collapsed folders stay.
+         */
+        private fun showTags(manager: DecoratorManager) {
+            manager.repaintTree()
+            if (manager !is JComponent) return
+            UIUtil.findComponentsOfType(manager, ChangesTree::class.java).forEach { it.rebuildTree(ChangesTree.KEEP_NON_EMPTY) }
         }
 
         /** The repository locations of the project's CVS roots. */

@@ -5,6 +5,7 @@ import com.intellij.CvsBundle;
 // LibreCVS upstream-patch: the tags of the Repository view (repository-tags).
 import by.devlab.cvs.history.RepositoryTags;
 import by.devlab.cvs.history.TagRowDecorator;
+import by.devlab.cvs.team.TeamFeaturesSettings;
 import com.intellij.cvsSupport2.CvsUtil;
 import com.intellij.cvsSupport2.application.CvsEntriesManager;
 import com.intellij.cvsSupport2.connections.CvsEnvironment;
@@ -132,9 +133,12 @@ public class CvsCommittedChangesProvider implements CachingCommittedChangesProvi
 
   @Override
   public ChangeListColumn @NotNull [] getColumns() {
-    return new ChangeListColumn[] { ChangeListColumn.DATE, ChangeListColumn.NAME, ChangeListColumn.DESCRIPTION, BRANCH_COLUMN,
-      // LibreCVS upstream-patch: the tags of each commit's file revisions (repository-tags).
-      TAGS_COLUMN };
+    // LibreCVS upstream-patch: the tags of each commit's file revisions, while their display is on (repository-tags).
+    if (TeamFeaturesSettings.getInstance(myProject).getShowTags()) {
+      return new ChangeListColumn[] { ChangeListColumn.DATE, ChangeListColumn.NAME, ChangeListColumn.DESCRIPTION, BRANCH_COLUMN,
+        TAGS_COLUMN };
+    }
+    return new ChangeListColumn[] { ChangeListColumn.DATE, ChangeListColumn.NAME, ChangeListColumn.DESCRIPTION, BRANCH_COLUMN };
   }
 
   // LibreCVS upstream-patch: the Repository panel shows the tags of each commit (repository-tags).

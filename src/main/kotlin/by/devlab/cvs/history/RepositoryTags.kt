@@ -3,6 +3,8 @@ package by.devlab.cvs.history
 import by.devlab.cvs.branches.CvsRunner
 import by.devlab.cvs.errors.CvsErrorNotifier
 import by.devlab.cvs.errors.CvsErrorPresenter
+import by.devlab.cvs.team.TeamFeaturesListener
+import by.devlab.cvs.team.TeamFeaturesSettings
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList.FileRevision
 import com.intellij.cvsSupport2.connections.CvsEnvironment
@@ -35,6 +37,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * Per CVS root (`CvsEnvironment.getCvsRootAsString()`) it keeps a [TagIndex] snapshot, replaced as a whole, read by
  * the row decorator, the Tags column and the changed-files tree. A history load reads the tags of its module with one
  * header-only `rlog -h` in the background, only while a Repository panel is open; tagging corrects them in place.
+ *
+ * While the tag display is off ([TeamFeaturesSettings.showTags]) it answers as if nothing was ever loaded, which is what
+ * the views show then; turning the display off forgets the loaded tags (team-features-settings design decisions 9, 10).
  */
 @Service(Service.Level.PROJECT)
 class RepositoryTags(private val project: Project) : Disposable {
@@ -48,8 +53,19 @@ class RepositoryTags(private val project: Project) : Disposable {
     /** The open failure notification of a tag read, by CVS root and module. */
     private val failures = ConcurrentHashMap<Pair<String, String>, Notification>()
 
-    /** The loaded tags of [root], or null when they were never loaded (or every load failed). */
-    fun index(root: String): TagIndex? = indices[root]
+    private val displayed: Boolean get() = TeamFeaturesSettings.getInstance(project).showTags
+
+    init {
+        project.messageBus.connect(this).subscribe(TeamFeaturesListener.TOPIC, TeamFeaturesListener { if (!displayed) displayTurnedOff() })
+    }
+
+    private fun displayTurnedOff() {
+        indices.clear()
+        changed()
+    }
+
+    /** The loaded tags of [root], or null when they were never loaded (or every load failed) or the display is off. */
+    fun index(root: String): TagIndex? = if (displayed) indices[root] else null
 
     /** The text the row of [changeset] shows: empty while the tags of its root are not loaded. */
     fun rowText(changeset: CvsChangeList): String =
