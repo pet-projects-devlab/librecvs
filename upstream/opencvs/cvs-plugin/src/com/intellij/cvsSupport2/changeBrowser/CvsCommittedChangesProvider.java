@@ -25,6 +25,7 @@ import com.intellij.openapi.vcs.RepositoryLocation;
 import com.intellij.openapi.vcs.VcsException;
 import com.intellij.openapi.vcs.actions.VcsContextFactory;
 import com.intellij.cvsSupport2.util.CvsValidParent;
+import com.intellij.openapi.vcs.changes.committed.CommittedChangesCache;
 import com.intellij.openapi.vcs.changes.committed.DecoratorManager;
 import com.intellij.openapi.vcs.changes.committed.RepositoryLocationGroup;
 import com.intellij.openapi.vcs.changes.committed.VcsCommittedListsZipper;
@@ -49,6 +50,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntSupplier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.netbeans.lib.cvsclient.admin.Entry;
@@ -56,6 +59,9 @@ import org.netbeans.lib.cvsclient.command.log.Revision;
 
 public class CvsCommittedChangesProvider implements CachingCommittedChangesProvider<CvsChangeList, ChangeBrowserSettings> {
   private static final Logger LOG = Logger.getInstance(CvsCommittedChangesProvider.class);
+  // LibreCVS upstream-patch: see limitRefreshOfEmptyCache; 1970-03-02, a month after the platform's mark in any time zone.
+  private static final long EMPTY_CACHE_DATE_LIMIT = TimeUnit.DAYS.toMillis(60);
+  private static final int DEFAULT_INITIAL_DAYS = 90;
 
   private final Project myProject;
 
@@ -216,6 +222,8 @@ public class CvsCommittedChangesProvider implements CachingCommittedChangesProvi
   @Override
   public List<CvsChangeList> getCommittedChanges(ChangeBrowserSettings settings, @NotNull RepositoryLocation location, int maxCount)
     throws VcsException {
+    // LibreCVS upstream-patch: see limitRefreshOfEmptyCache.
+    limitRefreshOfEmptyCache(settings);
     final CvsRepositoryLocation cvsLocation = (CvsRepositoryLocation)location;
     final String module = cvsLocation.getModuleName();
     final VirtualFile rootFile = cvsLocation.getRootFile();
@@ -223,6 +231,29 @@ public class CvsCommittedChangesProvider implements CachingCommittedChangesProvi
     // LibreCVS upstream-patch: read the tags of the module for the Repository view (repository-tags).
     RepositoryTags.getInstance(myProject).historyLoaded(cvsLocation.getEnvironment(), module);
     return result;
+  }
+
+  // LibreCVS upstream-patch: a cache without changesets (its root was offline, or had no commit in the initial period) is
+  // dated 1970-02-02 by the platform, and its refresh asked for the whole history. Load the initial period instead, as
+  // the platform's first load does. Only the refresh of a cache sets STRICTLY_AFTER.
+  private void limitRefreshOfEmptyCache(@NotNull ChangeBrowserSettings settings) {
+    if (!settings.STRICTLY_AFTER) return;
+    final Date dateAfter = settings.getDateAfterFilter();
+    if (dateAfter == null || dateAfter.getTime() >= EMPTY_CACHE_DATE_LIMIT) return;
+    final Calendar calendar = Calendar.getInstance();
+    calendar.add(Calendar.DAY_OF_YEAR, -initialDays(() -> CommittedChangesCache.getInstance(myProject).getState().getInitialDays()));
+    settings.setDateAfter(calendar.getTime());
+  }
+
+  // LibreCVS upstream-patch: the class of the cache's state is internal in Kotlin, so an IDE update may change it.
+  public static int initialDays(@NotNull IntSupplier configured) {
+    try {
+      return configured.getAsInt();
+    }
+    catch (LinkageError | ClassCastException e) {
+      LOG.debug("Cannot read the initial days of the committed changes cache", e);
+      return DEFAULT_INITIAL_DAYS;
+    }
   }
 
   @Override
