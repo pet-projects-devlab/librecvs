@@ -1,27 +1,34 @@
 package by.devlab.cvs
 
 import by.devlab.cvs.tagging.WeekTag
+import by.devlab.cvs.team.TeamFeaturesSettings
 import com.intellij.cvsSupport2.checkinProject.AdditionalOptionsPanel
 import com.intellij.cvsSupport2.config.CvsConfiguration
+import com.intellij.openapi.ui.InputException
+import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.testFramework.junit5.fixture.projectFixture
 import com.intellij.testFramework.junit5.fixture.tempPathFixture
+import com.intellij.util.ui.UIUtil
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.swing.JCheckBox
 import kotlin.io.path.exists
 import kotlin.io.path.readBytes
 
 /**
- * Capability cvs-operations, requirement "Commit with a tag" (design decision 12): the commit goes through
+ * Capability cvs-operations, requirements "Commit with a tag" (design decision 12), "Commit with the current week's
+ * tag" and "Weekly tag option follows its switch": the commit goes through
  * `CvsCheckinEnvironment.commit` with the commit dialog's tag-after-commit option set; the server state is read
  * back through the plugin (a fresh checkout, by tag where it matters), never through a native client.
  */
@@ -86,6 +93,7 @@ class CommitWithTagTest {
     @Test
     @DisplayName("Week tag marks the committed revisions; A second commit in the same week moves the week tag")
     fun weekTagMarksTheCommittedRevisionsAndASecondCommitMovesIt() {
+        switchWeeklyTag(true)
         val copy = workingCopy("commit-week")
         TestData.edit(copy.resolve("один.txt"), "один, первая\n".toByteArray())
         TestData.edit(copy.resolve("два.txt"), "два, первая\n".toByteArray())
@@ -114,6 +122,7 @@ class CommitWithTagTest {
     @Test
     @DisplayName("The week option is remembered")
     fun theWeekOptionIsRemembered() {
+        switchWeeklyTag(true)
         val configuration = CvsConfiguration.getInstance(project.get())
         val previous = configuration.TAG_WITH_CURRENT_WEEK
         try {
@@ -133,6 +142,99 @@ class CommitWithTagTest {
         } finally {
             configuration.TAG_WITH_CURRENT_WEEK = previous
         }
+    }
+
+    @Test
+    @DisplayName("Weekly option hidden when its switch is off")
+    fun weeklyOptionHiddenWhenItsSwitchIsOff() {
+        val configuration = CvsConfiguration.getInstance(project.get())
+        configuration.TAG_WITH_CURRENT_WEEK = true
+        switchWeeklyTag(false)
+        runInEdtAndWait {
+            val panel = AdditionalOptionsPanel(configuration, emptyList(), project.get())
+            open(panel)
+            val tag = UIUtil.findComponentsOfType(panel.component, JCheckBox::class.java).single { it.text == "Tag committed files" }
+            val name = UIUtil.findComponentsOfType(panel.component, TextFieldWithBrowseButton::class.java).single()
+
+            assertFalse(panel.weekTagCheckBox().isVisible)
+            assertTrue(tag.isEnabled)
+            tag.doClick()
+            assertTrue(name.isEnabled)
+            // The hidden weekly option must not switch the check of the tag name off.
+            name.text = "1BAD"
+            assertThrows(InputException::class.java) { panel.saveState() }
+        }
+    }
+
+    @Test
+    @DisplayName("Weekly option follows the switch without a restart")
+    fun weeklyOptionFollowsTheSwitchWithoutARestart() = runInEdtAndWait {
+        val panel = AdditionalOptionsPanel(CvsConfiguration.getInstance(project.get()), emptyList(), project.get())
+        for (on in listOf(false, true, false)) {
+            switchWeeklyTag(on)
+            open(panel)
+            assertEquals(on, panel.weekTagCheckBox().isVisible)
+            panel.saveState()
+        }
+    }
+
+    @Test
+    @DisplayName("Saved weekly selection outlives the switch")
+    fun savedWeeklySelectionOutlivesTheSwitch() {
+        val configuration = CvsConfiguration.getInstance(project.get())
+        runInEdtAndWait {
+            switchWeeklyTag(true)
+            val panel = AdditionalOptionsPanel(configuration, emptyList(), project.get())
+            open(panel)
+            panel.weekTagCheckBox().isSelected = true
+            panel.saveState()
+
+            switchWeeklyTag(false)
+            open(panel)
+            panel.saveState()
+            assertTrue(configuration.TAG_WITH_CURRENT_WEEK, "after opening and saving with the switch off")
+            // A commit can save options that were never shown: their hidden checkbox is not selected.
+            AdditionalOptionsPanel(configuration, emptyList(), project.get()).saveState()
+            assertTrue(configuration.TAG_WITH_CURRENT_WEEK, "after saving options that were never opened")
+
+            switchWeeklyTag(true)
+            open(panel)
+            assertTrue(panel.weekTagCheckBox().isVisible)
+            assertTrue(panel.weekTagCheckBox().isSelected)
+        }
+    }
+
+    @Test
+    @DisplayName("No weekly tag with the switch off; Tag committed files works with the weekly switch off")
+    fun noWeeklyTagWithTheSwitchOff() {
+        switchWeeklyTag(false)
+        val copy = workingCopy("commit-week-off")
+        val file = copy.resolve("один.txt")
+        val week = WeekTag.current()
+
+        TestData.edit(file, "один, первая\n".toByteArray())
+        commitWithWeekTag(listOf(file), "правка без тега")
+
+        scenario("No weekly tag with the switch off") {
+            assertEquals("1.2", session.revision(file))
+            for (name in listOf("один.txt", "два.txt", "три.txt")) assertNull(session.tagOf("commit-week-off/$name", week), name)
+        }
+
+        TestData.edit(file, "один, вторая\n".toByteArray())
+        commitWithWeekTag(listOf(file), "правка с тегом", otherTag = "RELEASE_1")
+
+        scenario("Tag committed files works with the weekly switch off") {
+            assertEquals("1.3", session.tagOf("commit-week-off/один.txt", "RELEASE_1"))
+            assertNull(session.tagOf("commit-week-off/один.txt", week))
+        }
+    }
+
+    private fun switchWeeklyTag(on: Boolean) = TeamFeaturesSettings.getInstance(project.get()).update(weeklyTag = on)
+
+    /** Opens the commit options as the IDE does: it asks for the component each time, then restores the state. */
+    private fun open(panel: AdditionalOptionsPanel) {
+        panel.component
+        panel.restoreState()
     }
 
     /** Commits [files] with "Commit and tag with the current week" selected and the tag-after-commit fields set to [otherTag]. */

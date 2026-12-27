@@ -35,7 +35,8 @@ class RepositoryTagsUpdateTest {
     private val project = projectFixture(tempPathFixture(), openAfterCreation = true)
 
     @BeforeEach
-    fun turnTheFeaturesOn() = TeamFeaturesSettings.getInstance(project.get()).update(showTags = true, copyFileList = true)
+    fun turnTheFeaturesOn() =
+        TeamFeaturesSettings.getInstance(project.get()).update(showTags = true, copyFileList = true, weeklyTag = true)
 
     private val tags: RepositoryTags get() = RepositoryTags.getInstance(project.get())
 
