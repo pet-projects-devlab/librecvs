@@ -474,7 +474,10 @@ class ChangesetMergeTest {
         TestData.write(a.resolve(NEW), "local new\n".toByteArray())
         refreshed(project.get())
 
-        val report = merger().run(changeset(trunk, "the changeset"), Direction.MERGE, listOf(a))!!
+        val (result, notification) = BranchFixtures.notified(project.get()) {
+            merger().run(changeset(trunk, "the changeset"), Direction.MERGE, listOf(a))
+        }
+        val report = result!!
 
         println(report.text())
         assertEquals(listOf("failedfile-a/$NEW" to ChangesetMerger.inTheWay(NEW)), report.failed)
@@ -482,6 +485,32 @@ class ChangesetMergeTest {
         assertFalse(Files.readString(a.resolve("CVS/Entries")).contains("/$NEW/"), "the local file is not scheduled")
         assertEquals(lines(2 to "L2 changeset").lines().drop(1), text(a, ONE).lines().drop(1))
         assertEquals(listOf("failedfile-a"), report.switched)
+        // Scenario "Failed changeset file offers no Retry" (capability error-reporting).
+        assertFalse("Retry" in BranchFixtures.actions(notification), "Failed changeset file offers no Retry")
+    }
+
+    // Capability error-reporting: Retry never merges a root twice (branch-errors-retry-details).
+    @Test
+    @DisplayName("Retry of a changeset merge for an unreachable root")
+    fun retryOfAChangesetMergeForAnUnreachableRoot() {
+        val module = module("retry", one = lines())
+        val a = copy(module, "retry-a")
+        val b = copy(module, "retry-b")
+        val trunk = copy(module, "retry-trunk")
+        edit(trunk, ONE, lines(2 to "L2 changeset"), "the changeset")
+        BranchFixtures.unreachable(a)
+        val changeset = changeset(trunk, "the changeset")
+        val (_, failed) = BranchFixtures.notified(project.get()) { merger().run(changeset, Direction.MERGE, listOf(a, b)) }
+        assertEquals(listOf("Retry", "Show Details"), BranchFixtures.actions(failed))
+        val merged = contents(b)
+        BranchFixtures.reachable(a)
+
+        val again = BranchFixtures.retried(project.get(), failed)
+
+        println(again.content)
+        assertEquals(lines(2 to "L2 changeset").lines().drop(1), text(a, ONE).lines().drop(1))
+        assertEquals(merged, contents(b))
+        assertFalse("retry-b" in again.content, again.content)
     }
 
     @Test
