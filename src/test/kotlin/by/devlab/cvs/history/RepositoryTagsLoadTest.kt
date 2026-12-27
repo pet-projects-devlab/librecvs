@@ -5,6 +5,7 @@ import by.devlab.cvs.CvsTestSession
 import by.devlab.cvs.TestData
 import by.devlab.cvs.team.TeamFeaturesSettings
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
+import com.intellij.cvsSupport2.changeBrowser.CvsCommittedChangesProvider
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.notification.Notifications
@@ -12,9 +13,11 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TestDialog
 import com.intellij.openapi.ui.TestDialogManager
+import com.intellij.openapi.vcs.changes.committed.CommittedChangesTreeBrowser
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.junit5.fixture.projectFixture
 import com.intellij.testFramework.junit5.fixture.tempPathFixture
+import com.intellij.testFramework.runInEdtAndWait
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -23,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -166,6 +171,110 @@ class RepositoryTagsLoadTest {
         } finally {
             Disposer.dispose(disposable)
         }
+    }
+
+    @Test
+    @DisplayName("Display off reads no tags")
+    fun displayOffReadsNoTags() {
+        val copy = taggedModule("tags-off")
+        showTags(false)
+        val close = openView(copy)
+        try {
+            val changeset = changeset(copy, "edit of three files")
+            assertEquals(0, tags.loadCount)
+
+            // Whoever asks for a read after the display was turned off gets none either.
+            tags.reload(changeset.environment, "tags-off").get(60, TimeUnit.SECONDS)
+            assertEquals(0, tags.loadCount)
+        } finally {
+            close()
+        }
+    }
+
+    @Test
+    @DisplayName("Display off cancels a running read")
+    fun displayOffCancelsARunningRead() {
+        val shown = CopyOnWriteArrayList<Notification>()
+        val disposable = Disposer.newDisposable()
+        // A server that takes the connection and never answers.
+        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).apply { soTimeout = 60_000 }
+        try {
+            project.get().messageBus.connect(disposable).subscribe(Notifications.TOPIC, object : Notifications {
+                override fun notify(notification: Notification) {
+                    if (notification.groupId == "LibreCVS") shown += notification
+                }
+            })
+            val copy = BranchFixtures.workingCopy(session.newDirectory("tags-hang"), "tags-hang")
+            BranchFixtures.unreachable(copy, server.localPort)
+            session.mapToCvs(project.get(), copy)
+            val location = session.repositoryLocation(project.get(), copy)
+            val read = tags.reload(location.environment, location.moduleName)
+            server.accept().use {
+                showTags(false)
+
+                read.get(5, TimeUnit.SECONDS)
+                for (display in listOf(false, true)) {
+                    showTags(display)
+                    assertNull(tags.index(location.environment.cvsRootAsString), "display on: $display")
+                    assertEquals(emptyList<String>(), shown.map { it.content }, "display on: $display")
+                }
+            }
+        } finally {
+            server.close()
+            Disposer.dispose(disposable)
+        }
+    }
+
+    @Test
+    @DisplayName("Display off closes the failure notification")
+    fun displayOffClosesTheFailureNotification() {
+        val (_, notification) = BranchFixtures.notified(project.get()) {
+            tags.reload(session.environment("alice"), "no-such-module").get(60, TimeUnit.SECONDS)
+        }
+        assertFalse(notification.isExpired)
+
+        showTags(false)
+
+        assertTrue(notification.isExpired)
+    }
+
+    @Test
+    @DisplayName("Display on reads the tags of open views")
+    fun displayOnReadsTheTagsOfOpenViews() {
+        val copy = taggedModule("tags-on")
+        showTags(false)
+        val close = openView(copy)
+        try {
+            openView(copy)()
+            val changeset = changeset(copy, "edit of three files")
+
+            showTags(true)
+            tags.awaitLoads()
+
+            assertEquals("GONE, TEST · 1 untagged", tags.rowText(changeset))
+            assertEquals(1, tags.loadCount, "one read for the view that is still open")
+        } finally {
+            close()
+        }
+    }
+
+    private fun showTags(on: Boolean) = TeamFeaturesSettings.getInstance(project.get()).update(showTags = on, copyFileList = true)
+
+    /** Opens a Repository view on the working copy [copy]; the result closes it. */
+    private fun openView(copy: Path): () -> Unit {
+        val location = session.repositoryLocation(project.get(), copy)
+        lateinit var close: () -> Unit
+        runInEdtAndWait {
+            val browser = CommittedChangesTreeBrowser(project.get(), emptyList())
+            val auxiliary = checkNotNull(CvsCommittedChangesProvider(project.get()).createActions(browser, location))
+            close = {
+                runInEdtAndWait {
+                    auxiliary.calledOnViewDispose.run()
+                    Disposer.dispose(browser)
+                }
+            }
+        }
+        return close
     }
 
     /** Runs the checks of [name], naming that scenario in any failure (test-diet-changesets design decision 5). */
