@@ -97,7 +97,9 @@ public class CvsCheckinEnvironment implements CheckinEnvironment {
     final CvsConfiguration cvsConfiguration = CvsConfiguration.getInstance(myProject);
 
     // LibreCVS upstream-patch: the current week's tag replaces the tag-after-commit name and is always moved.
-    final boolean weekTag = cvsConfiguration.TAG_WITH_CURRENT_WEEK;
+    // LibreCVS upstream-patch: a selection remembered from before counts only while its Team workflow switch is on.
+    final boolean weekTag = by.devlab.cvs.team.TeamFeaturesSettings.getInstance(myProject).getWeeklyTag()
+                            && cvsConfiguration.TAG_WITH_CURRENT_WEEK;
     final String tagName = weekTag ? by.devlab.cvs.tagging.WeekTag.current() : cvsConfiguration.TAG_AFTER_PROJECT_COMMIT_NAME;
     CvsHandler handler = CommandCvsHandler.createCommitHandler(
       files,

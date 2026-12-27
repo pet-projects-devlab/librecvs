@@ -15,6 +15,7 @@
  */
 package com.intellij.cvsSupport2.checkinProject;
 
+import by.devlab.cvs.team.TeamFeaturesSettings;
 import com.intellij.CvsBundle;
 import com.intellij.cvsSupport2.config.CvsConfiguration;
 import com.intellij.cvsSupport2.cvsoperations.cvsTagOrBranch.TagsHelper;
@@ -40,6 +41,8 @@ public class AdditionalOptionsPanel implements RefreshableOnComponent, TagNameFi
   private JCheckBox myOverrideExisting;
   // LibreCVS upstream-patch: "Commit and tag with the current week"; when selected, the tag fields are not used.
   private JCheckBox myWeekTag;
+  // LibreCVS upstream-patch: the weekly option is shown and used only while its Team workflow switch is on.
+  private final TeamFeaturesSettings myTeamFeatures;
 
   private final CvsConfiguration myConfiguration;
   private boolean myIsCorrect = true;
@@ -47,6 +50,7 @@ public class AdditionalOptionsPanel implements RefreshableOnComponent, TagNameFi
 
   public AdditionalOptionsPanel(CvsConfiguration configuration, Collection<FilePath> files, Project project) {
     myConfiguration = configuration;
+    myTeamFeatures = TeamFeaturesSettings.getInstance(project);
     TagsHelper.addChooseBranchAction(myTagName, files, project);
     myTag.addActionListener(new ActionListener() {
       @Override
@@ -58,8 +62,13 @@ public class AdditionalOptionsPanel implements RefreshableOnComponent, TagNameFi
     CvsFieldValidator.installOn(this, myTagName.getTextField(), myErrorLabel, new AbstractButton[]{myTag});
   }
 
+  /** LibreCVS upstream-patch: a selected weekly option that its switch hides counts as not selected. */
+  private boolean weekTagInEffect() {
+    return myTeamFeatures.getWeeklyTag() && myWeekTag.isSelected();
+  }
+
   private void updateEnable() {
-    final boolean week = myWeekTag.isSelected();
+    final boolean week = weekTagInEffect();
     myTag.setEnabled(!week);
     final boolean tag = myTag.isSelected() && !week;
     myTagName.setEnabled(tag);
@@ -82,7 +91,10 @@ public class AdditionalOptionsPanel implements RefreshableOnComponent, TagNameFi
     myConfiguration.TAG_AFTER_PROJECT_COMMIT = myTag.isSelected();
     myConfiguration.OVERRIDE_EXISTING_TAG_FOR_PROJECT = myOverrideExisting.isSelected();
     myConfiguration.TAG_AFTER_PROJECT_COMMIT_NAME = myTagName.getText().trim();
-    myConfiguration.TAG_WITH_CURRENT_WEEK = myWeekTag.isSelected();
+    // LibreCVS upstream-patch: the remembered selection stays while the option is hidden.
+    if (myTeamFeatures.getWeeklyTag()) {
+      myConfiguration.TAG_WITH_CURRENT_WEEK = myWeekTag.isSelected();
+    }
   }
 
   @Override
@@ -92,6 +104,10 @@ public class AdditionalOptionsPanel implements RefreshableOnComponent, TagNameFi
 
   @Override
   public JComponent getComponent() {
+    // LibreCVS upstream-patch: the IDE keeps this panel between commits and asks for the component each time it shows
+    // the options, so a change of the switch is seen here.
+    myWeekTag.setVisible(myTeamFeatures.getWeeklyTag());
+    updateEnable();
     return myPanel;
   }
 
@@ -108,7 +124,7 @@ public class AdditionalOptionsPanel implements RefreshableOnComponent, TagNameFi
 
   @Override
   public boolean tagFieldIsActive() {
-    return myTag.isSelected() && !myWeekTag.isSelected();
+    return myTag.isSelected() && !weekTagInEffect();
   }
 
   @org.jetbrains.annotations.TestOnly
