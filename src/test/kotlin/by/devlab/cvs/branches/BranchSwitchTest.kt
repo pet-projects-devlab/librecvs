@@ -5,9 +5,11 @@ import by.devlab.cvs.CvsTestSession.UpdateOptions
 import by.devlab.cvs.TestData
 import by.devlab.cvs.branches.BranchFixtures.refreshed
 import by.devlab.cvs.branches.BranchFixtures.stillUpdating
+import com.intellij.cvsSupport2.CvsUtil
 import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.connections.CvsRootException
 import com.intellij.cvsSupport2.cvshandlers.CommandCvsHandler
+import com.intellij.cvsSupport2.cvsstatuses.CvsStatusProvider
 import com.intellij.ide.impl.OpenProjectTask
 import com.intellij.notification.Notification
 import com.intellij.notification.Notifications
@@ -46,6 +48,8 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -468,6 +472,31 @@ class BranchSwitchTest {
                 lists.getChange(BranchFixtures.virtualFile(a.resolve(name))) != null,
                 "[Edits come back after a switch] CVS sees $name as modified",
             )
+        }
+    }
+
+    @Test
+    @DisplayName("Edit still being written to disk")
+    fun editStillBeingWrittenToDisk() {
+        val (a, _) = roots("shelve-write", branches = listOf("BR_RELEASE"))
+        TestData.edit(a.resolve(ONE), "one, alice's edit\n".toByteArray())
+        TestData.edit(a.resolve(TWO), "two, alice's edit\n".toByteArray())
+        refreshed(project.get())
+        prompts.confirmSwitch = SwitchChoice.SHELVE_AND_SWITCH
+
+        holdFileWrites().use {
+            notified { switcher().switch(SwitchTarget.Branch("BR_RELEASE"), listOf(a)) }
+        }
+
+        // The writes have landed after the entries were marked: what counts is the state on disk now.
+        val lists = changeListsTaken(a)
+        for (name in listOf(ONE, TWO)) {
+            val file = a.resolve(name)
+            assertTrue(TestData.text(file, Charsets.UTF_8).endsWith(", alice's edit\n"), "$name holds the edit")
+            val entryTime = CvsUtil.getEntriesIn(file.parent.toFile()).getEntry(file.fileName.toString()).lastModified.time
+            val fileTime = Files.getLastModifiedTime(file).toMillis()
+            assertFalse(CvsStatusProvider.timeStampsAreEqual(entryTime, fileTime), "$name: entry time $entryTime, file time $fileTime")
+            assertTrue(lists.getChange(BranchFixtures.virtualFile(a.resolve(name))) != null, "CVS sees $name as modified")
         }
     }
 
@@ -1116,6 +1145,25 @@ class BranchSwitchTest {
             ShelveChangesManager.getInstance(project).shelveChanges(changes, name, false)
         }
         return BranchSwitcher(project, prompts, shelf)
+    }
+
+    /**
+     * Keeps the IDE from writing saved files to disk in the background until closed: the VFS postpones those writes
+     * (IntelliJ IDEA 2026.2 and later), and only a refresh or another flush runs them earlier. The writer is private to
+     * the platform, hence the reflection.
+     */
+    private fun holdFileWrites(): AutoCloseable {
+        fun field(owner: Any, name: String): Any =
+            owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)
+        val writer = field(field(LocalFileSystem.getInstance(), "ioTasksExecutor"), "pendingTasksExecutor") as ExecutorService
+        val held = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        writer.execute {
+            held.countDown()
+            released.await(2, TimeUnit.MINUTES)
+        }
+        assertTrue(held.await(1, TimeUnit.MINUTES), "the background writer is held")
+        return AutoCloseable { released.countDown() }
     }
 
     /** The change list manager after it took in the disk state of [root]. */

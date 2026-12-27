@@ -188,7 +188,8 @@ internal class ShelvedSwitch(
         val manager = shelf(project)
         val lists = ChangeListManager.getInstance(project)
         val files = handle.shelves.flatMap { it.files }.distinct()
-        val before = files.associateWith { it.ioFile.lastModified() }
+        // The IDE's own stamps, not the times on disk: the IDE may write a saved file to disk only later, in the background.
+        val before = files.associateWith { it.virtualFile?.modificationStamp }
         val notes = handle.shelves.map { shelf ->
             val status = try {
                 val target = lists.getChangeList(shelf.listId) ?: lists.defaultChangeList
@@ -207,7 +208,7 @@ internal class ShelvedSwitch(
         // What follows only tidies up after the unshelve; a failure in it must not cost the report its notes.
         try {
             saveDocuments(files)
-            files.filter { it.ioFile.lastModified() != before[it] }.forEach(::markModified)
+            files.filter { it.virtualFile?.modificationStamp != before[it] }.forEach(::markModified)
             // The unshelve moves its changes into the target list only once the change list sees them; the files became
             // modified for CVS just now, so they are moved here after the change list took them in (decision 6).
             val updated = LocalChanges.updated(project, files.mapNotNull { it.parentPath?.ioFile?.toPath() }.distinct())
@@ -243,18 +244,20 @@ internal class ShelvedSwitch(
     /**
      * Makes CVS see the [file] the unshelve wrote as modified (decision 18): the update wrote it a moment ago and CVS
      * takes a file whose time is within seconds of its `CVS/Entries` time for unchanged, so the entry gets a time that
-     * differs from the file's, as OpenCVS does when it resolves a conflict.
+     * differs from the file's, as OpenCVS does when it resolves a conflict. The file's time is the IDE's, since the file
+     * itself may not be written to disk yet.
      */
     private fun markModified(file: FilePath) {
         val io = file.ioFile
         val parent = file.virtualFileParent ?: return
+        val written = file.virtualFile ?: return
         val entries = CvsEntriesManager.getInstance()
         // Read from disk: the cached entry may still be the one from before the update.
         entries.clearCachedEntriesFor(parent)
         val entry = entries.getEntryFor(parent, io.name) ?: return
         if (entry.isAddedFile || entry.isRemoved || entry.isResultOfMerge) return
         val changed = Entry.createEntryForLine(entry.toString())
-        changed.setConflict(CvsUtil.formatDate(CvsStatusProvider.createDateDiffersTo(io.lastModified())))
+        changed.setConflict(CvsUtil.formatDate(CvsStatusProvider.createDateDiffersTo(written.timeStamp)))
         try {
             CvsUtil.saveEntryForFile(io, changed)
         } catch (e: IOException) {
