@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -196,32 +198,69 @@ class RepositoryTagsLoadTest {
     fun displayOffCancelsARunningRead() {
         val shown = CopyOnWriteArrayList<Notification>()
         val disposable = Disposer.newDisposable()
-        // A server that takes the connection and never answers.
-        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).apply { soTimeout = 60_000 }
         try {
             project.get().messageBus.connect(disposable).subscribe(Notifications.TOPIC, object : Notifications {
                 override fun notify(notification: Notification) {
                     if (notification.groupId == "LibreCVS") shown += notification
                 }
             })
+            for (login in listOf(false, true)) {
+                showTags(true)
+                onHangingRead(tags, login) { read, root ->
+                    showTags(false)
+
+                    read.get(10, TimeUnit.SECONDS)
+                    for (display in listOf(false, true)) {
+                        showTags(display)
+                        assertNull(tags.index(root), "logged in: $login, display on: $display")
+                        assertEquals(emptyList<String>(), shown.map { it.content }, "logged in: $login, display on: $display")
+                    }
+                }
+            }
+        } finally {
+            Disposer.dispose(disposable)
+        }
+    }
+
+    // Review finding: a read left running holds the lock that the CVS commands of every open project wait for.
+    @Test
+    @DisplayName("Display off cancels a running read (so does closing the project)")
+    fun closingTheProjectCancelsARunningRead() {
+        val closing = RepositoryTags(project.get())
+        onHangingRead(closing, login = true) { read, _ ->
+            Disposer.dispose(closing)
+
+            read.get(10, TimeUnit.SECONDS)
+        }
+    }
+
+    /**
+     * Runs [test] while a read of [tags] waits for a server that takes the connection and, after the login if [login],
+     * never answers; [test] gets the read and its CVS root.
+     */
+    private fun onHangingRead(tags: RepositoryTags, login: Boolean, test: (CompletableFuture<Unit>, String) -> Unit) {
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
+            server.soTimeout = 60_000
             val copy = BranchFixtures.workingCopy(session.newDirectory("tags-hang"), "tags-hang")
             BranchFixtures.unreachable(copy, server.localPort)
             session.mapToCvs(project.get(), copy)
             val location = session.repositoryLocation(project.get(), copy)
             val read = tags.reload(location.environment, location.moduleName)
-            server.accept().use {
-                showTags(false)
+            val client = if (login) awaitCommand(server) else server.accept()
+            client.use { test(read, location.environment.cvsRootAsString) }
+        }
+    }
 
-                read.get(5, TimeUnit.SECONDS)
-                for (display in listOf(false, true)) {
-                    showTags(display)
-                    assertNull(tags.index(location.environment.cvsRootAsString), "display on: $display")
-                    assertEquals(emptyList<String>(), shown.map { it.content }, "display on: $display")
-                }
-            }
-        } finally {
-            server.close()
-            Disposer.dispose(disposable)
+    /** Lets the client of [server] log in; the connection on which it has sent the first request of its command. */
+    private fun awaitCommand(server: ServerSocket): Socket {
+        while (true) {
+            val client = server.accept().apply { soTimeout = 60_000 }
+            val requests = client.getInputStream().bufferedReader()
+            while (requests.readLine() != "END AUTH REQUEST") Unit
+            client.getOutputStream().apply { write("I LOVE YOU\n".toByteArray()); flush() }
+            // The plugin checks the login on a connection of its own, which it then closes.
+            if (requests.readLine() != null) return client
+            client.close()
         }
     }
 

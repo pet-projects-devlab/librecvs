@@ -112,6 +112,11 @@ class CopyFileListActionTest {
         assertEquals(true to true, presentation(changeset, changeset))
         assertFalse(presentation(other).first)
         assertFalse(presentation(changeset, other).first)
+
+        for (display in listOf(true, false)) {
+            settings.update(showTags = display, copyFileList = false)
+            assertFalse(presentation(changeset).first, "Copy File List hidden when off, tag display on: $display")
+        }
     }
 
     @Test
@@ -126,17 +131,6 @@ class CopyFileListActionTest {
                 "Not tagged $WEEK:\n/copy-union/src/Login.txt\n/copy-union/Main.txt",
             text,
         )
-    }
-
-    @Test
-    @DisplayName("Copy File List hidden when off")
-    fun copyFileListHiddenWhenOff() {
-        val changeset = taggedChangeset("copy-off")
-
-        for (display in listOf(true, false)) {
-            settings.update(showTags = display, copyFileList = false)
-            assertFalse(presentation(changeset).first, "tag display on: $display")
-        }
     }
 
     @Test
