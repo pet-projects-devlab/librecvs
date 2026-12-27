@@ -32,6 +32,17 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
     }
 
     /**
+     * Retry of a report: makes [request]'s branch in [tagRoots] and only switches [switchRoots], whose branch was made,
+     * one after the other in one branch operation, since two queued ones would refuse each other; each part reports.
+     */
+    private fun retry(request: NewBranchRequest, tagRoots: List<Path>, switchRoots: List<Path>) {
+        BranchOperations.getInstance(project).queue(TITLE) {
+            if (tagRoots.isNotEmpty()) create(tagRoots, request)?.let { CvsRunner.notify(project, it) }
+            if (switchRoots.isNotEmpty()) BranchSwitcher(project, prompts).switch(SwitchTarget.Branch(request.name), switchRoots)
+        }
+    }
+
+    /**
      * Creates [request]'s branch in each of [roots], one after another; a failure in one root does not stop the others.
      * Null when the user cancelled at a question, before any change.
      */
@@ -69,6 +80,10 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
         val skipped = ArrayList<Pair<String, String>>()
         var conflicts = Conflicts()
         val failed = ArrayList<Pair<String, String>>()
+        val details = ArrayList<Pair<String, String>>()
+        // The failed roots Retry makes the branch in, and those it only switches, because their branch was made.
+        val tagAgain = ArrayList<Path>()
+        val switchAgain = ArrayList<Path>()
         val run = {
             for (root in roots) {
                 val name = BranchSwitcher.rootName(root)
@@ -84,10 +99,12 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
                 if (!use) {
                     // Override (`tag -b -F -B`) only for a branch the user chose to recreate; never automatically, even
                     // when CVS answers that the branch exists because the list was stale (decision 10).
-                    val error = tag(root, branch, override = root in existing, readOnly)
-                    if (error != null) {
+                    val stopped = tag(root, branch, override = root in existing, readOnly)
+                    if (stopped != null) {
                         CvsRunner.refresh(project, root)
-                        failed += name to error
+                        failed += name to stopped.failure.text
+                        stopped.failure.details?.let { details += name to it }
+                        if (stopped.retryable) tagAgain.add(root)
                         continue
                     }
                     lists.add(root, branch)
@@ -108,6 +125,9 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
                     val result = switcher.update(root, SwitchTarget.Branch(branch))
                     if (result.error != null) {
                         failed += name to if (use) result.error.text else "the branch was created, the switch failed: ${result.error.text}"
+                        result.error.details?.let { details += name to it }
+                        // A switch skips a root whose remembered list lacks the branch, so Retry could do nothing there.
+                        if (lists.list(root)?.branches?.contains(branch) == true) switchAgain.add(root)
                         continue
                     }
                     conflicts += result.conflicts
@@ -128,7 +148,13 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
             outcome.failed.firstOrNull()?.let { (_, reason) ->
                 for (root in roots) {
                     val name = BranchSwitcher.rootName(root)
-                    if (root in partialSkipped) skipped += name to BranchSwitcher.PARTIAL else failed += name to reason
+                    if (root in partialSkipped) {
+                        skipped += name to BranchSwitcher.PARTIAL
+                        continue
+                    }
+                    failed += name to reason
+                    outcome.details?.let { details += name to it }
+                    tagAgain.add(root)
                 }
             }
             outcome.notes
@@ -145,27 +171,38 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
         val existingNote = if (switchedExisting.isEmpty()) emptyList() else listOf("Switched to the existing branch: ${switchedExisting.joinToString(", ")}")
         return BranchReport(
             "New branch $branch", given, skipped, conflicts.names, failed, switchedLabel = label, notes = existingNote + shelfNotes,
-            conflictFiles = conflicts.files, binaryConflictFiles = conflicts.binary,
+            conflictFiles = conflicts.files, binaryConflictFiles = conflicts.binary, details = details,
+            retry = if (tagAgain.isEmpty() && switchAgain.isEmpty()) null else ({ retry(request, tagAgain, switchAgain) }),
         )
     }
+
+    /**
+     * Why the branch was not made in a root. [retryable] is false after CVS tagged a file or found the branch existing:
+     * the same `tag -b` again would answer that the branch exists (branch-errors-retry-details decision 3).
+     */
+    private class TagFailure(val failure: CvsRunner.Failure, val retryable: Boolean)
 
     /**
      * Runs `tag -b` (with [override], `tag -b -F -B`) over [root]; returns the CVS error, or the "NOT MOVING" warning cvs
      * 1.11 prints instead of an error when the branch already exists (design decision 10).
      */
-    private fun tag(root: Path, branch: String, override: Boolean, readOnly: Boolean): String? {
+    private fun tag(root: Path, branch: String, override: Boolean, readOnly: Boolean): TagFailure? {
         val files = arrayOf(VcsUtil.getFilePath(root.toFile(), true))
         val notMoved = ArrayList<String>()
+        var tagged = false
         val error = try {
-            CvsRunner.run(project, CommandCvsHandler.createBranchHandler(files, branch, false, override, readOnly, project)) { message ->
+            CvsRunner.failure(project, CommandCvsHandler.createBranchHandler(files, branch, false, override, readOnly, project)) { message ->
                 if (NOT_MOVING.containsMatchIn(message)) notMoved += message.trim()
+                if (message.startsWith("T ")) tagged = true
             }
         } catch (e: Exception) {
             // A cancel or another control-flow exception ends the operation; it is not a root's failure (decision 22).
             if (e is ControlFlowException) throw e
-            e.message ?: e.toString()
+            CvsRunner.Failure.of(e)
         }
-        return error ?: notMoved.firstOrNull()?.let { "$branch already exists in the repository (${it})" }
+        val failure = error
+            ?: notMoved.firstOrNull()?.let { CvsRunner.Failure("$branch already exists in the repository ($it)", notMoved.joinToString("\n")) }
+        return failure?.let { TagFailure(it, retryable = !tagged && notMoved.isEmpty()) }
     }
 
     /**
@@ -173,10 +210,12 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
      * operation runs (design decision 21).
      */
     fun start(roots: List<Path>) {
-        BranchOperations.getInstance(project).queue("Creating a CVS branch") { create(roots) }
+        BranchOperations.getInstance(project).queue(TITLE) { create(roots) }
     }
 
     private companion object {
+        const val TITLE = "Creating a CVS branch"
+
         /** cvs 1.11 refusing to move an existing tag: `W file : BR already exists on branch 1.1.0.2 : NOT MOVING tag ...`. */
         val NOT_MOVING = Regex("""already exists on (?:version|branch) \S+ : NOT MOVING tag|Not moving branch tag""")
 
