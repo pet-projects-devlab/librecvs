@@ -95,6 +95,10 @@ class TestCvsServer : AutoCloseable, BeforeAllCallback, AfterAllCallback {
     @Volatile
     var clientCharset: Charset = Charsets.UTF_8
 
+    /** Called for each accepted connection before it is served, e.g. to change the repository between two commands. */
+    @Volatile
+    var onConnection: () -> Unit = {}
+
     /** The directory of this server under [WORK_ROOT]: repository, temp files, logs. */
     val workDirectory: Path get() = work
 
@@ -167,6 +171,7 @@ class TestCvsServer : AutoCloseable, BeforeAllCallback, AfterAllCallback {
                 return
             }
             connections.add(socket)
+            onConnection()
             try {
                 serve(socket, command, home)
             } catch (e: IOException) {

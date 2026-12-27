@@ -9,7 +9,11 @@ import java.nio.file.Path
  * A test indicator that cancels itself (cancellable-branch-operations decision 11): at once when the operation starts
  * under it, or on the first file message of an update below a working-copy root.
  */
-class CancellingIndicator private constructor(private val atOnce: Boolean, root: Path?) : ProgressIndicatorBase() {
+class CancellingIndicator private constructor(
+    private val atOnce: Boolean,
+    root: Path?,
+    private val onFile: ProgressIndicator.() -> Unit = { cancel() },
+) : ProgressIndicatorBase() {
 
     /**
      * The root as `<parent>/<root>/`, the end of the working-copy path an update's file message names (the repository
@@ -32,7 +36,7 @@ class CancellingIndicator private constructor(private val atOnce: Boolean, root:
         val file = text?.let { FILE_MESSAGE.find(it)?.groupValues?.get(1) } ?: return
         if (file.replace('\\', '/').contains(root)) {
             armed = null
-            cancel()
+            onFile()
         }
     }
 
@@ -44,6 +48,9 @@ class CancellingIndicator private constructor(private val atOnce: Boolean, root:
 
         /** Cancelled on the first file message of an update below [root]. */
         fun onFileOf(root: Path) = CancellingIndicator(false, root)
+
+        /** Not cancelled: throws [error] on the first file message of an update below [root]. */
+        fun throwingOnFileOf(root: Path, error: RuntimeException) = CancellingIndicator(false, root) { throw error }
     }
 }
 

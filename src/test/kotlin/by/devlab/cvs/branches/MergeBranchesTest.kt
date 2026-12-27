@@ -6,6 +6,7 @@ import by.devlab.cvs.TestData
 import by.devlab.cvs.branches.BranchFixtures.refreshed
 import by.devlab.cvs.branches.BranchFixtures.stillUpdating
 import by.devlab.cvs.changeset.ChangesetMerger
+import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.junit5.fixture.projectFixture
 import com.intellij.testFramework.junit5.fixture.tempPathFixture
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Capability cvs-branch-merge (design decisions 3, 4, 5, 11, 13, 14, 16): [BranchMerger] over modules checked out
@@ -458,13 +460,103 @@ class MergeBranchesTest {
         TestData.write(a.resolve(NEW), "local new\n".toByteArray())
         refreshed(project.get())
 
-        val report = merger().merge(SwitchTarget.Branch("BR_FIX"), listOf(a))
+        val (report, notification) = BranchFixtures.notified(project.get()) { merger().merge(SwitchTarget.Branch("BR_FIX"), listOf(a)) }
 
         println(report?.text())
         assertEquals("local new\n", text(a, NEW))
         assertFalse(Files.readString(a.resolve("CVS/Entries")).contains("/$NEW/"), "the local file is not scheduled")
         assertEquals("one\nfix\n", text(a, ONE))
         assertEquals(listOf("${module(a)}/$NEW" to ChangesetMerger.inTheWay(NEW)), report!!.failed)
+        // Scenario "File in the way offers no Retry" (capability error-reporting).
+        assertEquals(emptyList<String>(), BranchFixtures.actions(notification), "File in the way offers no Retry")
+    }
+
+    // Capability error-reporting: Retry never merges a root twice (branch-errors-retry-details).
+    @Test
+    @DisplayName("Retry merges a root where nothing was merged")
+    fun retryMergesARootWhereNothingWasMerged() {
+        val (a, b) = roots("retry", listOf("BR_FIX"))
+        commit(a, "BR_FIX", ONE, "one\nfix\n")
+        commit(b, "BR_FIX", ONE, "one\nfix\n")
+        refreshed(project.get())
+        BranchFixtures.unreachable(a)
+        val (_, failed) = BranchFixtures.notified(project.get()) { merger().merge(SwitchTarget.Branch("BR_FIX"), listOf(a, b)) }
+        assertEquals(listOf("Retry", "Show Details"), BranchFixtures.actions(failed))
+        assertEquals("one\n", text(a, ONE))
+        BranchFixtures.reachable(a)
+
+        val again = BranchFixtures.retried(project.get(), failed)
+
+        println(again.content)
+        assertEquals("one\nfix\n", text(a, ONE))
+        assertTrue("Merged: ${module(a)}" in again.content, again.content)
+        assertFalse(module(b) in again.content, again.content)
+    }
+
+    @Test
+    @DisplayName("Partly merged root offers no Retry")
+    fun partlyMergedRootOffersNoRetry() {
+        val (a, _) = roots("partly", listOf("BR_FIX"))
+        val bob = commit(a, "BR_FIX", ONE, "one\nfix\n")
+        commit(a, "BR_FIX", TWO, "two\nfix\n", bob)
+        refreshed(project.get())
+        val rcs = session.server.repositoryFile("${module(a)}/$TWO,v")
+        val seen = session.server.requestLines().size
+        val damaged = AtomicBoolean()
+        // The merge's log reads the file whole; its update, on the next connection, merges one.txt and then aborts at
+        // the branch revision of dir/two.txt, whose edit script is no longer one.
+        session.server.onConnection = {
+            if ("log" in session.server.requestLines().drop(seen) && damaged.compareAndSet(false, true)) {
+                rcs.toFile().setWritable(true)
+                val text = Files.readString(rcs, Charsets.ISO_8859_1)
+                check("@a1 1" in text) { text }
+                Files.writeString(rcs, text.replace("@a1 1", "@zz 1"), Charsets.ISO_8859_1)
+            }
+        }
+
+        val (report, notification) = try {
+            BranchFixtures.notified(project.get()) { merger().merge(SwitchTarget.Branch("BR_FIX"), listOf(a)) }
+        } finally {
+            session.server.onConnection = {}
+        }
+
+        println(report?.text())
+        assertTrue(damaged.get(), "the file was damaged between the log and the update")
+        assertEquals("one\nfix\n", text(a, ONE), "$ONE is merged")
+        assertNotNull(MergeService.getInstance(project.get()).unfinished(a), "the unfinished merge is recorded")
+        assertEquals(listOf(module(a)), report!!.failed.map { it.first })
+        assertEquals(listOf("Show Details"), BranchFixtures.actions(notification))
+    }
+
+    @Test
+    @DisplayName("Merge stopped by an unexpected error offers no Retry")
+    fun mergeStoppedByAnUnexpectedErrorOffersNoRetry() {
+        val (a, _) = roots("stopped", listOf("BR_FIX"))
+        commit(a, "BR_FIX", ONE, "one\nfix\n")
+        refreshed(project.get())
+        val error = IllegalStateException("disk gone")
+        // OpenCVS logs an exception of its update and reports it as a CVS error; thrown on from the log, it leaves the
+        // update as an unexpected error does.
+        val escaping = object : LoggedErrorProcessor() {
+            override fun processError(category: String, message: String, details: Array<out String>, t: Throwable?): Set<Action> =
+                if (t === error) throw error else super.processError(category, message, details, t)
+        }
+
+        val (report, notification) = BranchFixtures.notified(project.get()) {
+            var result: BranchReport? = null
+            LoggedErrorProcessor.executeWith<Throwable>(escaping) {
+                result = runCancellable(CancellingIndicator.throwingOnFileOf(a, error)) {
+                    merger().merge(SwitchTarget.Branch("BR_FIX"), listOf(a))
+                }
+            }
+            result
+        }
+
+        println(report?.text())
+        assertTrue("disk gone" in report!!.failed.single().second, report.text())
+        assertNull(MergeService.getInstance(project.get()).unfinished(a), "no unfinished merge is recorded")
+        assertEquals(listOf(module(a)), report.failed.map { it.first })
+        assertEquals(listOf("Show Details"), BranchFixtures.actions(notification))
     }
 
     private fun merger() = BranchMerger(project.get(), prompts)
