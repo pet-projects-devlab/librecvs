@@ -4,10 +4,10 @@
     <idea-plugin url="https://devlab.by">
       <name>LibreCVS</name>
       <id>librecvs</id>
-      <version>1.1.5</version>
+      <version>1.1.6</version>
       <idea-version since-build="261"/>
       <vendor url="https://devlab.by">Pet Projects DevLab</vendor>
-      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.5/LibreCVS-1.1.5.zip</download-url>
+      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.6/LibreCVS-1.1.6.zip</download-url>
       <tags>VCS</tags>
       <description><![CDATA[
 <p><b>LibreCVS is truly committed to the Open Source movement and recognizes no sanctions.</b></p>
@@ -36,6 +36,27 @@ It talks to CVS servers through Java libraries and never runs a <code>cvs</code>
 </table>
 ]]></description>
       <change-notes><![CDATA[
+<h2>1.1.6</h2>
+<p>Released 2026-12-28.</p>
+<h3>Failed branch operations offer Retry and Show Details</h3>
+<p>The notification of a failed branch operation showed only a short text, and you had to start the operation again by hand. The reports of switching to a branch, <b>Back to Trunk</b>, <b>Update to This Changeset</b>, <b>New Branch</b>, <b>Delete Branch</b>, <b>Merge into Current</b>, <b>Complete Merge</b>, <b>Merge This Changeset into Current</b> and <b>Undo This Changeset</b> now have two more actions.</p>
+<ul>
+<li><b>Show Details</b> opens the technical text of each failure, which you can copy when you report a problem. It is there when the error has such a text; the notification of a failed branch list refresh has it too.</li>
+<li><b>Retry</b> runs the operation again only for the CVS roots that failed, and asks its confirmations again. After <b>New Branch</b> made the branch but could not switch to it, Retry only switches.</li>
+<li><b>Retry is offered only where repeating is safe and can help.</b> For example, it is missing for a root where a merge may already have changed files, for a branch made in only a part of the files, and for a branch name that already exists. Check such a root before you start the operation again.</li>
+</ul>
+<h3>Refresh names the CVS roots in offline mode</h3>
+<p><b>Refresh</b> in the <b>Repository</b> or <b>Incoming</b> tab loaded nothing from a CVS root in offline mode and did not say why. Now a notification names the offline roots and the way out, <b>VCS → CVS → Toggle Offline Mode</b>. The other roots load as before. Refreshes the IDE runs in the background stay quiet.</p>
+<h3>Install and update from GitHub</h3>
+<p>The plugin can now be installed and updated from GitHub. Add this address in <b>Settings → Plugins → ⚙ → Manage Plugin Repositories</b>:</p>
+<p><code>https://raw.githubusercontent.com/pet-projects-devlab/librecvs/main/updatePlugins.xml</code></p>
+<p>The plugin ZIP is downloaded from the GitHub releases. The former address on devlab.by keeps working, so there is no need to replace it. The user guide links in the plugin description now open the PDFs of the latest GitHub release.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>Edits brought back by Shelve and Switch are always shown as modified.</b> IntelliJ IDEA 2026.2 and later write files to disk in the background, and an edit still being written could be taken for unchanged and be missed in the next commit. The same applies to <b>Shelve and Update</b>.</li>
+<li><b>Refresh no longer loads the whole history since 1970</b> after an earlier Refresh found nothing, because the CVS root was in offline mode or had no commits in the initial period set in the IDE. It now loads that initial period, as the first Refresh does. Caches already affected repair themselves at the next Refresh.</li>
+<li><b>A closed project no longer stays in memory</b> while a repeated search for its CVS roots is pending.</li>
+</ul>
 <h2>1.1.5</h2>
 <p>Released 2026-12-27.</p>
 <h3>The team features are now optional</h3>
