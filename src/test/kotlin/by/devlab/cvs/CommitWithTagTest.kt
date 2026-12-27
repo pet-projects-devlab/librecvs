@@ -193,9 +193,9 @@ class CommitWithTagTest {
             open(panel)
             panel.saveState()
             assertTrue(configuration.TAG_WITH_CURRENT_WEEK, "after opening and saving with the switch off")
-            // A commit can save options that were never shown: their hidden checkbox is not selected.
+            // Saving never writes the hidden checkbox, whatever it holds: here it was not restored and is not selected.
             AdditionalOptionsPanel(configuration, emptyList(), project.get()).saveState()
-            assertTrue(configuration.TAG_WITH_CURRENT_WEEK, "after saving options that were never opened")
+            assertTrue(configuration.TAG_WITH_CURRENT_WEEK, "after saving options that were never restored")
 
             switchWeeklyTag(true)
             open(panel)

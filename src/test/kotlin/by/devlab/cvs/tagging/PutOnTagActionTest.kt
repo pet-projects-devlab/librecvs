@@ -51,7 +51,8 @@ class PutOnTagActionTest {
 
     @Test
     @DisplayName(
-        "Put on Tag hidden when its switch is off; Action enabled for one trunk changeset; Action enabled for a trunk changeset that became a branch point; " +
+        "Put on Tag hidden when its switch is off; Action enabled for one trunk changeset; " +
+            "Action enabled for a trunk changeset that became a branch point; " +
             "Action disabled for several changesets; Action disabled for a branch changeset"
     )
     fun actionEnablement() {
@@ -68,10 +69,9 @@ class PutOnTagActionTest {
         scenario("Put on Tag hidden when its switch is off") {
             TeamFeaturesSettings.getInstance(project.get()).update(putOnTag = false)
             assertFalse(presentation(first).isVisible)
-            TeamFeaturesSettings.getInstance(project.get()).update(putOnTag = true)
-            assertTrue(enabled(first))
         }
-        scenario("Action enabled for one trunk changeset") {
+        scenario("Put on Tag hidden when its switch is off (then turned on); Action enabled for one trunk changeset") {
+            TeamFeaturesSettings.getInstance(project.get()).update(putOnTag = true)
             assertTrue(enabled(first))
         }
         scenario("Action enabled for a trunk changeset that became a branch point") {
