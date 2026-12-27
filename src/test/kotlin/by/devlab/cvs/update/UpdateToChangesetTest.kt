@@ -285,6 +285,27 @@ class UpdateToChangesetTest {
     }
 
     @Test
+    @DisplayName("Retry of an update to a changeset")
+    fun retryOfAnUpdateToAChangeset() {
+        val a = root("retry-a")
+        val b = root("retry-b")
+        edit(a, ONE, "one, changeset\n", "the changeset")
+        Thread.sleep(PAUSE)
+        edit(a, ONE, "one, later\n", "a later edit")
+        val cutoff = cutoff(a, "the changeset")
+        BranchFixtures.unreachable(a)
+        val (_, failed) = BranchFixtures.notified(project.get()) { switcher().switch(SwitchTarget.Date(cutoff), listOf(a, b)) }
+        // The actions a report had before come first.
+        assertEquals(listOf("Back to Trunk", "Retry", "Show Details"), BranchFixtures.actions(failed))
+        BranchFixtures.reachable(a)
+
+        BranchFixtures.retried(project.get(), failed)
+
+        assertEquals("one, changeset\n", text(a, ONE))
+        assertEquals(BranchState.read(b), BranchState.read(a), "both roots are on the same date")
+    }
+
+    @Test
     @DisplayName("Back to Trunk brings the updated roots back")
     fun backToTrunkBringsTheUpdatedRootsBack() {
         val a = root("back-a")

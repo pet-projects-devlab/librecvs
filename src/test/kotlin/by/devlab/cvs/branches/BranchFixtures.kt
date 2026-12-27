@@ -1,6 +1,7 @@
 package by.devlab.cvs.branches
 
 import by.devlab.cvs.TestCvsServer
+import by.devlab.cvs.errors.CvsErrorNotifier
 import by.devlab.vcs.FakeWorkingCopy
 import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.config.CvsApplicationLevelConfiguration
@@ -26,6 +27,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.FileTime
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
@@ -84,9 +86,9 @@ object BranchFixtures {
      */
     fun unreachable(root: Path, port: Int = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { it.localPort }) {
         val cvsRoot = ":pserver:alice@127.0.0.1:$port/cvsroot"
-        Files.walk(root).use { paths ->
-            paths.filter { it.fileName.toString() == "Root" && it.parent.fileName.toString() == "CVS" }
-                .forEach { Files.writeString(it, "$cvsRoot\n") }
+        for (file in rootFiles(root)) {
+            replacedRoots.putIfAbsent(file, Files.readString(file))
+            Files.writeString(file, "$cvsRoot\n")
         }
         // OpenCVS reads CVS/Root through the VFS, so the IDE must see the new files.
         virtualFile(root).refresh(false, true)
@@ -95,10 +97,59 @@ object BranchFixtures {
         Files.writeString(passwordFile, "$cvsRoot $scrambled\n", StandardOpenOption.APPEND)
     }
 
+    /** Puts back the `CVS/Root` files of [root] that [unreachable] replaced, so that the server can be reached again. */
+    fun reachable(root: Path) {
+        for (file in rootFiles(root)) replacedRoots.remove(file)?.let { Files.writeString(file, it) }
+        virtualFile(root).refresh(false, true)
+    }
+
+    /** The `CVS/Root` files [unreachable] replaced, with what they held. */
+    private val replacedRoots = ConcurrentHashMap<Path, String>()
+
+    private fun rootFiles(root: Path): List<Path> = Files.walk(root).use { paths ->
+        paths.filter { it.fileName.toString() == "Root" && it.parent.fileName.toString() == "CVS" }.toList()
+    }
+
     /** Chooses the action [text] of [notification] on the UI thread, as a click on its link does. */
     fun click(notification: Notification, text: String) {
         val action = notification.actions.single { it.templateText == text } as NotificationAction
         runInEdtAndWait { action.actionPerformed(TestActionEvent.createTestEvent(), notification) }
+    }
+
+    /** The texts of [notification]'s actions, in order. */
+    fun actions(notification: Notification): List<String?> = notification.actions.map { it.templateText }
+
+    /** Chooses Show Details of [notification] and returns the text its window would show. */
+    fun details(notification: Notification): String {
+        val shown = mutableListOf<String>()
+        val previous = CvsErrorNotifier.showDetails
+        CvsErrorNotifier.showDetails = { _, details -> shown += details }
+        try {
+            click(notification, "Show Details")
+        } finally {
+            CvsErrorNotifier.showDetails = previous
+        }
+        return shown.single()
+    }
+
+    /**
+     * Chooses Retry of [notification], waits until the branch operation it queues in [project] has ended and returns
+     * the one notification that operation shows.
+     */
+    fun retried(project: Project, notification: Notification): Notification {
+        val (_, next) = notified(project) { click(notification, "Retry") }
+        assertTrue(notification.isExpired, "Retry closes its notification")
+        awaitIdle(project)
+        return next
+    }
+
+    /** Waits until no branch operation runs in [project]. */
+    fun awaitIdle(project: Project) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120)
+        while (BranchOperations.getInstance(project).isRunning) {
+            check(System.nanoTime() < deadline) { "the branch operation did not finish" }
+            Thread.sleep(50)
+        }
     }
 
     /** Runs [action] and returns its result with the one LibreCVS notification it shows in [project]. */

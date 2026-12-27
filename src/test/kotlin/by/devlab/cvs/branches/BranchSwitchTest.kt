@@ -7,6 +7,7 @@ import by.devlab.cvs.branches.BranchFixtures.refreshed
 import by.devlab.cvs.branches.BranchFixtures.stillUpdating
 import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.cvshandlers.CommandCvsHandler
+import com.intellij.ide.impl.OpenProjectTask
 import com.intellij.notification.Notification
 import com.intellij.notification.Notifications
 import com.intellij.notification.NotificationType
@@ -14,6 +15,7 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ex.ProjectManagerEx
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.vcs.AbstractVcsHelper
 import com.intellij.openapi.vcs.impl.AbstractVcsHelperImpl
@@ -28,6 +30,7 @@ import com.intellij.openapi.vcs.changes.ChangeListManagerImpl
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vcs.changes.shelf.ShelveChangesManager
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.runInEdtAndWait
@@ -160,6 +163,89 @@ class BranchSwitchTest {
         assertEquals(listOf(b.fileName.toString()), report!!.switched, "[Failure in one root] switched roots")
         assertEquals(listOf(a.fileName.toString()), report.failed.map { it.first }, "[Failure in one root] failed roots")
         assertEquals(BranchFixtures.BehindVfs.NEW, behind.vfsTimestamp(), "[Failed switch reloads the whole root] VFS timestamp")
+    }
+
+    // Capability error-reporting: Retry and Show Details on the branch operation reports (branch-errors-retry-details).
+    @Test
+    @DisplayName("Failed switch offers Show Details")
+    fun failedSwitchOffersShowDetails() {
+        val (a, b) = roots("details", branches = listOf("BR_RELEASE"))
+        unreachable(a)
+        unreachable(b)
+
+        val (_, notification) = notified { switcher().switch(SwitchTarget.Branch("BR_RELEASE"), listOf(a, b)) }
+
+        assertEquals(listOf("Retry", "Show Details"), BranchFixtures.actions(notification))
+        val details = BranchFixtures.details(notification)
+        println(details)
+        assertTrue(details.startsWith("${a.fileName}:\n"), details)
+        val blocks = details.split("\n\n${b.fileName}:\n")
+        assertEquals(2, blocks.size, details)
+        for (block in blocks) assertTrue("ConnectException" in block, details)
+    }
+
+    @Test
+    @DisplayName("Retry switches only the failed root; Successful report has neither action; Second use of Retry does nothing")
+    fun retrySwitchesOnlyTheFailedRoot() {
+        val (a, b) = roots("retry", branches = listOf("BR_RELEASE"))
+        unreachable(a)
+        val (_, failed) = notified { switcher().switch(SwitchTarget.Branch("BR_RELEASE"), listOf(a, b)) }
+        assertSticky(b, "BR_RELEASE")
+        BranchFixtures.reachable(a)
+
+        val again = BranchFixtures.retried(project.get(), failed)
+
+        println(shown(again))
+        assertSticky(a, "BR_RELEASE", "Retry switches only the failed root")
+        assertTrue("Switched: ${a.fileName}" in again.content, again.content)
+        assertFalse(b.fileName.toString() in again.content, "[Retry switches only the failed root] ${again.content}")
+        assertEquals(emptyList<String>(), BranchFixtures.actions(again), "[Successful report has neither action] actions")
+
+        val operations = BranchOperations.getInstance(project.get())
+        operations.lastCancellable = null
+        BranchFixtures.click(failed, "Retry")
+        assertEquals(null, operations.lastCancellable, "[Second use of Retry does nothing] no operation is queued")
+    }
+
+    @Test
+    @DisplayName("Retry while another operation runs is refused")
+    fun retryWhileAnotherOperationRunsIsRefused() {
+        val (a, _) = roots("retry-busy", branches = listOf("BR_RELEASE"))
+        unreachable(a)
+        val (_, failed) = notified { switcher().switch(SwitchTarget.Branch("BR_RELEASE"), listOf(a)) }
+        BranchFixtures.reachable(a)
+        val operations = BranchOperations.getInstance(project.get())
+        assertTrue(operations.tryStart())
+        try {
+            val (_, refused) = notified { BranchFixtures.click(failed, "Retry") }
+
+            assertTrue("CVS branch operation is already running" in refused.content, refused.content)
+            assertSticky(a, "")
+        } finally {
+            operations.finish()
+        }
+    }
+
+    // Review focus: the notification outlives its project in the IDE's list.
+    @Test
+    @DisplayName("Retry after the project closed does nothing")
+    fun retryAfterTheProjectClosedDoesNothing() {
+        val directory = session.newDirectory("closed-project")
+        val root = BranchFixtures.workingCopy(directory, "closed-a")
+        val other = checkNotNull(ProjectManagerEx.getInstanceEx().openProject(directory, OpenProjectTask { isNewProject = true }))
+        val failed = try {
+            BranchFixtures.mapToCvs(other, root)
+            refreshed(other)
+            BranchListService.getInstance(other).set(root, listOf("BR_RELEASE"), System.currentTimeMillis())
+            unreachable(root)
+            BranchFixtures.notified(other) { BranchSwitcher(other, prompts).switch(SwitchTarget.Branch("BR_RELEASE"), listOf(root)) }.second
+        } finally {
+            runInEdtAndWait { PlatformTestUtil.forceCloseProjectWithoutSaving(other) }
+        }
+        assertTrue(other.isDisposed)
+
+        // Queueing the operation would throw on the disposed project.
+        BranchFixtures.click(failed, "Retry")
     }
 
     @Test

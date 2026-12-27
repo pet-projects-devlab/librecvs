@@ -82,7 +82,9 @@ class OfflineRootTest {
     fun switchOnAnOfflineRootReportsItAsFailed() {
         val a = root("offline-switch", listOf("BR_FIX"))
 
-        val report = offline(a) { BranchSwitcher(project.get(), prompts).switch(SwitchTarget.Branch("BR_FIX"), listOf(a)) }
+        val (report, notification) = BranchFixtures.notified(project.get()) {
+            offline(a) { BranchSwitcher(project.get(), prompts).switch(SwitchTarget.Branch("BR_FIX"), listOf(a)) }
+        }
 
         println(report?.text())
         assertTrue(report!!.switched.isEmpty(), "${report.switched}")
@@ -95,6 +97,8 @@ class OfflineRootTest {
         }
         assertFalse("login failed" in reason, "Offline root is reported as offline: $reason")
         for (file in session.workingFiles(a)) assertEquals("", session.stickyTag(file), "sticky tag of $file")
+        // Scenario "Offline root has no Show Details" (capability error-reporting).
+        assertEquals(listOf("Retry"), BranchFixtures.actions(notification), "Offline root has no Show Details")
     }
 
     @Test
