@@ -22,6 +22,9 @@ class TeamFeaturesSettings(private val project: Project) : PersistentStateCompon
         var copyFileList: Boolean = false
         var weeklyTag: Boolean = false
         var putOnTag: Boolean = false
+
+        /** Whether [TeamFeaturesMigration] has handled the project; not a switch. */
+        var migrated: Boolean = false
     }
 
     @Volatile
@@ -39,6 +42,14 @@ class TeamFeaturesSettings(private val project: Project) : PersistentStateCompon
     /** Whether the Repository view offers Put on Tag. */
     val putOnTag: Boolean get() = switches.putOnTag
 
+    /** Whether the one-time migration of the project is done. */
+    internal val migrated: Boolean get() = switches.migrated
+
+    /** Records that the one-time migration of the project is done. */
+    internal fun recordMigration() {
+        switches.migrated = true
+    }
+
     /**
      * Sets the given switches and keeps the others; when [showTags] changes, tells [TeamFeaturesListener.TOPIC] on the
      * calling thread.
@@ -55,6 +66,7 @@ class TeamFeaturesSettings(private val project: Project) : PersistentStateCompon
             it.copyFileList = copyFileList
             it.weeklyTag = weeklyTag
             it.putOnTag = putOnTag
+            it.migrated = migrated
         }
         if (changed) project.messageBus.syncPublisher(TeamFeaturesListener.TOPIC).showTagsChanged()
     }

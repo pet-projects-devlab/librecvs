@@ -272,6 +272,8 @@ public final class CvsVcs2 extends AbstractVcs implements TransactionProvider, E
 
   @Override
   protected void activate() {
+    // LibreCVS upstream-patch: before the root discovery, whose stored result tells a project from an earlier version.
+    by.devlab.cvs.team.TeamFeaturesMigration.run(myProject);
     CvsStorageSupportingDeletionComponent.getInstance(myProject).activate();
     CvsEntriesManager.getInstance().addCvsEntriesListener(myCvsEntriesListener);
     myRootDiscovery.activate();
