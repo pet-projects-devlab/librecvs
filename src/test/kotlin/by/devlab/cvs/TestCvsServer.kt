@@ -171,8 +171,8 @@ class TestCvsServer : AutoCloseable, BeforeAllCallback, AfterAllCallback {
                 return
             }
             connections.add(socket)
-            onConnection()
             try {
+                onConnection()
                 serve(socket, command, home)
             } catch (e: IOException) {
                 socket.close()

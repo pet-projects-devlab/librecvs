@@ -210,17 +210,8 @@ class NewBranchTest {
     fun retryAfterAFailedSwitchOnlySwitches() {
         val (a, _) = roots("retry-switch")
         prompts.newBranch = NewBranchRequest("BR_NEW", switch = true)
-        val lists = BranchListService.getInstance(project.get())
-        // The list takes the new branch between the tag and the switch: the server goes away there, once.
-        val gone = AtomicBoolean()
-        val connection = project.get().messageBus.connect()
-        connection.subscribe(BranchListService.TOPIC, BranchListListener {
-            if ("BR_NEW" in lists.list(a)!!.branches && gone.compareAndSet(false, true)) BranchFixtures.unreachable(a)
-        })
-        val (report, failed) = try {
+        val (report, failed) = goneAfterTheTag(a, "BR_NEW") {
             BranchFixtures.notified(project.get()) { creator().create(listOf(a)) }
-        } finally {
-            connection.disconnect()
         }
         println(report?.text())
         val marked = checkNotNull(session.tagOf("${a.fileName}/$ONE", "BR_NEW"))
@@ -304,6 +295,49 @@ class NewBranchTest {
         assertSticky(b, "BR_SUB")
         assertEquals("one, alice's edit\n", TestData.text(a.resolve(ONE), Charsets.UTF_8))
         assertTrue("Shelved as 'LibreCVS: before switch to BR_SUB': restored" in report!!.notes, "${report.notes}")
+    }
+
+    // One Retry for a root without the branch and one that was only not switched (branch-errors-retry-details decision 12).
+    @Test
+    @DisplayName("Retry makes the branch in one root and switches the other; Retry cancelled at its question changes nothing")
+    fun retryMakesTheBranchInOneRootAndSwitchesTheOther() {
+        for ((prefix, answer) in listOf("retry-both" to ExistingBranchChoice.RECREATE, "retry-cancel" to ExistingBranchChoice.CANCEL)) {
+            val (a, b) = rootsWithFix(prefix)
+            prompts.newBranch = NewBranchRequest("BR_FIX", switch = true)
+            prompts.existing = ExistingBranchChoice.RECREATE
+            prompts.confirmRecreate = true
+            BranchFixtures.unreachable(a)
+            val failed = goneAfterTheTag(b, "BR_FIX") {
+                BranchFixtures.notified(project.get()) { creator().create(listOf(a, b)) }.second
+            }
+            assertBranchExists(b, "BR_FIX")
+            assertSticky(b, "")
+            BranchFixtures.reachable(a)
+            BranchFixtures.reachable(b)
+            prompts.existing = answer
+
+            BranchFixtures.click(failed, "Retry")
+            BranchFixtures.awaitIdle(project.get())
+
+            val expected = if (answer == ExistingBranchChoice.CANCEL) "" else "BR_FIX"
+            assertSticky(a, expected)
+            assertSticky(b, expected)
+        }
+    }
+
+    /** Runs [action] while the server goes away for [root] once its list takes [branch]: between the tag and the switch. */
+    private fun <T> goneAfterTheTag(root: Path, branch: String, action: () -> T): T {
+        val lists = BranchListService.getInstance(project.get())
+        val gone = AtomicBoolean()
+        val connection = project.get().messageBus.connect()
+        connection.subscribe(BranchListService.TOPIC, BranchListListener {
+            if (branch in lists.list(root)!!.branches && gone.compareAndSet(false, true)) BranchFixtures.unreachable(root)
+        })
+        try {
+            return action()
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun creator() = BranchCreator(project.get(), prompts)

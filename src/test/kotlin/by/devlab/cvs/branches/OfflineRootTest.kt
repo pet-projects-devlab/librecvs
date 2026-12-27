@@ -198,6 +198,29 @@ class OfflineRootTest {
     }
 
     @Test
+    @DisplayName("Retry of an ended merge leaves a newer merge alone")
+    fun retryOfAnEndedMergeLeavesANewerMergeAlone() {
+        val a = root("offline-complete-stale", listOf("BR_FIX", "BR_OTHER"))
+        val module = a.fileName.toString()
+        session.tag(module, "BR_OTHER_MERGING_TRUNK", "HEAD")
+        val snapshot = listOf(ONE, TWO).associateWith { session.tagOf("$module/$it", "BR_OTHER_MERGING_TRUNK")!! }
+        val service = MergeService.getInstance(project.get())
+        service.record(a, MergeService.UnfinishedMerge("BR_FIX", "TRUNK", emptyMap(), snapshot, committed = true))
+        val (_, failed) = BranchFixtures.notified(project.get()) { offline(a) { service.complete(a) } }
+        // The user forgets that merge and merges another branch, not committed yet.
+        service.drop(a)
+        val newer = MergeService.UnfinishedMerge("BR_OTHER", "TRUNK", mapOf(ONE to "1.1"), snapshot)
+        service.record(a, newer)
+
+        val again = BranchFixtures.retried(project.get(), failed)
+
+        println(again.content)
+        assertEquals(newer, service.unfinished(a))
+        assertNull(session.tagOf("$module/$ONE", "BR_OTHER_MERGED_TRUNK"), "the newer merge's point is not moved")
+        assertEquals(emptyList<String>(), BranchFixtures.actions(again))
+    }
+
+    @Test
     @DisplayName("Cancelled CVS command ends the operation")
     fun cancelledCvsCommandEndsTheOperation() {
         val a = root("offline-cancel", listOf("BR_FIX"))

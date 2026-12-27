@@ -506,11 +506,11 @@ class MergeBranchesTest {
         // The merge's log reads the file whole; its update, on the next connection, merges one.txt and then aborts at
         // the branch revision of dir/two.txt, whose edit script is no longer one.
         session.server.onConnection = {
-            if ("log" in session.server.requestLines().drop(seen) && damaged.compareAndSet(false, true)) {
+            if ("log" in session.server.requestLines().drop(seen) && !damaged.get()) {
                 rcs.toFile().setWritable(true)
                 val text = Files.readString(rcs, Charsets.ISO_8859_1)
-                check("@a1 1" in text) { text }
                 Files.writeString(rcs, text.replace("@a1 1", "@zz 1"), Charsets.ISO_8859_1)
+                damaged.set("@a1 1" in text)
             }
         }
 
