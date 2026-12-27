@@ -1,13 +1,26 @@
 package by.devlab.cvs.errors
 
+import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.application.CvsEntriesManager
 import com.intellij.cvsSupport2.connections.CvsEnvironment
 import com.intellij.cvsSupport2.errorHandling.CvsException
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.vcs.FilePath
+import com.intellij.openapi.vcs.ProjectLevelVcsManager
 import com.intellij.openapi.vcs.VcsException
 
 /** Tells a command that sent nothing because a CVS root of its files is in offline mode from one that succeeded. */
 object OfflineRoots {
+
+    /** The CVS roots of [project] in offline mode, each once and without its password. */
+    fun of(project: Project): List<String> {
+        val entries = CvsEntriesManager.getInstance()
+        return ProjectLevelVcsManager.getInstance(project).getRootsUnderVcs(CvsVcs2.getInstance(project))
+            .map { entries.getCvsConnectionSettingsFor(it) }
+            .filter { it.isValid && it.isOffline }
+            .map { CvsErrorPresenter.rootWithoutPassword(it.cvsRootAsString) }
+            .distinct()
+    }
 
     /**
      * The offline-root error for the first of [files] whose directory belongs to a CVS root in offline mode, or null

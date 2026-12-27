@@ -11,6 +11,11 @@
     <vcsCheckinHandlerFactory implementation="by.devlab.cvs.branches.MergeCheckinHandlerFactory"/>
   </extensions>
 
+  <applicationListeners>
+    <listener class="by.devlab.cvs.errors.OfflineRefreshListener"
+              topic="com.intellij.openapi.actionSystem.ex.AnActionListener"/>
+  </applicationListeners>
+
   <projectListeners>
     <listener class="by.devlab.cvs.branches.MergeChangeListListener"
               topic="com.intellij.openapi.vcs.changes.ChangeListListener"/>
