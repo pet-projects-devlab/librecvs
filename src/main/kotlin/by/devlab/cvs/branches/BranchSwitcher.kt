@@ -271,6 +271,10 @@ class BranchSwitcher internal constructor(
             if (choice == SwitchChoice.SHELVE_AND_SWITCH) {
                 val outcome = shelf.around(target, active, updates)
                 failed += outcome.failed
+                if (outcome.failed.isNotEmpty()) {
+                    retryable += active.map { it.root }
+                    outcome.details?.let { text -> details += active.map { it.name to text } }
+                }
                 // A cancel while shelving or reverting ends the switch before any root (shelve-switch-cancel).
                 if (outcome.cancelled) wasCancelled = true
                 outcome.notes

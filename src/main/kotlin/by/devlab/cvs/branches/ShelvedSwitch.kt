@@ -50,14 +50,20 @@ internal class ShelvedSwitch(
      * The result of [shelve]: the [handle], or the [error] or the cancel ([cancelled]) that stopped the shelving, with
      * one note per shelf written before it that stays on the shelf.
      */
-    data class Shelved(val handle: Handle?, val error: String?, val cancelled: Boolean = false, val notes: List<String> = emptyList())
+    data class Shelved(val handle: Handle?, val error: CvsRunner.Failure?, val cancelled: Boolean = false, val notes: List<String> = emptyList())
 
     /**
      * What Shelve and Switch adds to an action's report: the roots that [failed] because shelving or reverting failed
      * (then no root was updated), one note per shelf, and whether a cancel while shelving or reverting ended it before
-     * any update ([cancelled]; the edits are then back or named in the notes).
+     * any update ([cancelled]; the edits are then back or named in the notes). [details] is the technical text of what
+     * made the roots fail.
      */
-    data class Outcome(val failed: List<Pair<String, String>>, val notes: List<String>, val cancelled: Boolean = false)
+    data class Outcome(
+        val failed: List<Pair<String, String>>,
+        val notes: List<String>,
+        val cancelled: Boolean = false,
+        val details: String? = null,
+    )
 
     /**
      * Runs [updates] (the updates of [steps], the roots or folders to switch to [target]) with the modified files under
@@ -68,7 +74,8 @@ internal class ShelvedSwitch(
     fun around(target: SwitchTarget, steps: List<BranchSwitcher.Step>, updates: () -> Unit): Outcome {
         val shelved = shelve(steps.map { it.root }, target)
         if (shelved.cancelled) return Outcome(emptyList(), shelved.notes, cancelled = true)
-        val handle = shelved.handle ?: return Outcome(steps.map { it.name to "could not shelve: ${shelved.error}" }, shelved.notes)
+        val handle = shelved.handle
+            ?: return Outcome(steps.map { it.name to "could not shelve: ${shelved.error?.text}" }, shelved.notes, details = shelved.error?.details)
         val revertError = try {
             revert(handle)
         } catch (_: ProcessCanceledException) {
@@ -80,7 +87,7 @@ internal class ShelvedSwitch(
         }
         if (revertError != null) {
             val notes = restoreNonCancellable(handle)
-            return Outcome(steps.map { it.name to "could not revert the shelved files: $revertError" }, notes)
+            return Outcome(steps.map { it.name to "could not revert the shelved files: ${revertError.text}" }, notes, details = revertError.details)
         }
         var notes = emptyList<String>()
         try {
@@ -128,7 +135,7 @@ internal class ShelvedSwitch(
         } catch (e: Exception) {
             if (e is ControlFlowException) throw e
             LOG.warn("Could not shelve the changes before a switch to ${target.text}", e)
-            Shelved(null, e.message ?: e.toString(), notes = takeBack(shelves, held))
+            Shelved(null, CvsRunner.Failure.of(e), notes = takeBack(shelves, held))
         }
     }
 
@@ -155,18 +162,18 @@ internal class ShelvedSwitch(
 
     /**
      * Returns the shelved files of [handle] to their base revisions on the calling thread (OpenCVS's restore handler,
-     * synchronous, so that no update races it, decision 4) and reloads them; the CVS error, or null.
+     * synchronous, so that no update races it, decision 4) and reloads them; the failure, or null.
      */
-    fun revert(handle: Handle): String? {
+    fun revert(handle: Handle): CvsRunner.Failure? {
         val files = handle.shelves.flatMap { it.files }.distinct()
         if (files.isEmpty()) return null
         // Reloaded also after a cancel, so that the restore that follows sees the disk (shelve-switch-cancel).
         try {
             return try {
-                CvsRunner.run(project, CommandCvsHandler.createRestoreFilesHandler(files.toTypedArray(), CvsConfiguration.getInstance(project)))
+                CvsRunner.failure(project, CommandCvsHandler.createRestoreFilesHandler(files.toTypedArray(), CvsConfiguration.getInstance(project)))
             } catch (e: Exception) {
                 if (e is ControlFlowException) throw e
-                e.message ?: e.toString()
+                CvsRunner.Failure.of(e)
             }
         } finally {
             files.mapNotNull { it.parentPath?.ioFile?.toPath() }.distinct().forEach { CvsRunner.refresh(project, it) }
