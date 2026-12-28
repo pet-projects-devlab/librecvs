@@ -2,7 +2,8 @@
 package com.intellij.cvsSupport2.changeBrowser;
 
 import com.intellij.CvsBundle;
-// LibreCVS upstream-patch: the tags of the Repository view (repository-tags).
+// LibreCVS upstream-patch: the history period (history-period-setting) and the tags of the Repository view (repository-tags).
+import by.devlab.cvs.history.HistoryPeriod;
 import by.devlab.cvs.history.RepositoryTags;
 import by.devlab.cvs.history.TagRowDecorator;
 import by.devlab.cvs.team.TeamFeaturesSettings;
@@ -25,7 +26,6 @@ import com.intellij.openapi.vcs.RepositoryLocation;
 import com.intellij.openapi.vcs.VcsException;
 import com.intellij.openapi.vcs.actions.VcsContextFactory;
 import com.intellij.cvsSupport2.util.CvsValidParent;
-import com.intellij.openapi.vcs.changes.committed.CommittedChangesCache;
 import com.intellij.openapi.vcs.changes.committed.DecoratorManager;
 import com.intellij.openapi.vcs.changes.committed.RepositoryLocationGroup;
 import com.intellij.openapi.vcs.changes.committed.VcsCommittedListsZipper;
@@ -61,7 +61,6 @@ public class CvsCommittedChangesProvider implements CachingCommittedChangesProvi
   private static final Logger LOG = Logger.getInstance(CvsCommittedChangesProvider.class);
   // LibreCVS upstream-patch: see limitRefreshOfEmptyCache; 1970-03-02, a month after the platform's mark in any time zone.
   private static final long EMPTY_CACHE_DATE_LIMIT = TimeUnit.DAYS.toMillis(60);
-  private static final int DEFAULT_INITIAL_DAYS = 90;
 
   private final Project myProject;
 
@@ -134,7 +133,8 @@ public class CvsCommittedChangesProvider implements CachingCommittedChangesProvi
     final VirtualFile rootDir = root.isDirectory() ? root.getVirtualFile() : root.getVirtualFileParent();
     final String module = CvsUtil.getModuleName(root);
     final CvsEnvironment connectionSettings = CvsEntriesManager.getInstance().getCvsConnectionSettingsFor(rootDir);
-    return new CvsRepositoryLocation(root.getVirtualFile(), connectionSettings, module);
+    // LibreCVS upstream-patch: the history period is part of the cache key (history-period-setting).
+    return new CvsRepositoryLocation(root.getVirtualFile(), connectionSettings, module, () -> HistoryPeriod.days(myProject));
   }
 
   @Override
@@ -241,7 +241,7 @@ public class CvsCommittedChangesProvider implements CachingCommittedChangesProvi
     final Date dateAfter = settings.getDateAfterFilter();
     if (dateAfter == null || dateAfter.getTime() >= EMPTY_CACHE_DATE_LIMIT) return;
     final Calendar calendar = Calendar.getInstance();
-    calendar.add(Calendar.DAY_OF_YEAR, -initialDays(() -> CommittedChangesCache.getInstance(myProject).getState().getInitialDays()));
+    calendar.add(Calendar.DAY_OF_YEAR, -HistoryPeriod.days(myProject));
     settings.setDateAfter(calendar.getTime());
   }
 
@@ -252,7 +252,7 @@ public class CvsCommittedChangesProvider implements CachingCommittedChangesProvi
     }
     catch (LinkageError | ClassCastException e) {
       LOG.debug("Cannot read the initial days of the committed changes cache", e);
-      return DEFAULT_INITIAL_DAYS;
+      return HistoryPeriod.DEFAULT_DAYS;
     }
   }
 
