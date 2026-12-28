@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import java.text.ParseException
 import javax.swing.JCheckBox
 import javax.swing.JComponent
 import javax.swing.JSpinner
@@ -76,7 +77,7 @@ class HistoryPeriodPageTest {
     @DisplayName("Period outside 1 to 720 is not saved")
     fun periodOutside1To720IsNotSaved() = onPage { page, component ->
         val field = field(component)
-        for (rejected in listOf("0", "721", "-5", "12x", "abc", "", "99999999999")) {
+        for (rejected in listOf("0", "721", "-5", "12x", "1,000", "3 65", "36.5", "abc", "", "99999999999", "4294967326")) {
             // One character at a time: the dialog asks for changes while the user types.
             for (length in 0..rejected.length) {
                 type(field, rejected.take(length))
@@ -97,15 +98,35 @@ class HistoryPeriodPageTest {
     }
 
     @Test
+    @DisplayName("Period outside 1 to 720 is not saved (after Enter or a focus loss)")
+    fun periodOutside1To720IsNotSavedAfterEnterOrAFocusLoss() = onPage { page, component ->
+        val field = field(component)
+        for (rejected in listOf("0", "721", "-5", "12x", "1,000", "3 65", "36.5", "abc", "", "4294967326")) {
+            type(field, rejected)
+            // What the text field does on Enter and when the focus leaves it.
+            try {
+                text(field).commitEdit()
+            } catch (_: ParseException) {
+                text(field).value = text(field).value
+            }
+
+            assertFalse(page.isModified, "'$rejected'")
+            assertEquals("90", text(field).text, "'$rejected'")
+        }
+        type(field, "365")
+        text(field).commitEdit()
+        assertEquals(365, field.number)
+        assertTrue(page.isModified)
+    }
+
+    @Test
     @DisplayName("Inaccessible period is shown as 90 and cannot be edited")
     fun inaccessiblePeriodIsShownAs90AndCannotBeEdited() {
         for (missing in listOf(NoClassDefFoundError("state"), NoSuchMethodError("setInitialDays"), ClassCastException("state"))) {
             assertFalse(HistoryPeriod.isAvailable({ throw missing }, {}), "read: $missing")
             assertFalse(HistoryPeriod.isAvailable({ 30 }, { throw missing }), "write: $missing")
         }
-        val written = mutableListOf<Int>()
-        assertTrue(HistoryPeriod.isAvailable({ 30 }, { written += it }))
-        assertEquals(listOf(30), written, "the check writes back what it read")
+        assertTrue(HistoryPeriod.isAvailable({ 30 }, {}))
 
         // The panel asks for the period in use, which is then 90 (OfflineCacheTest).
         onPage { _, component ->

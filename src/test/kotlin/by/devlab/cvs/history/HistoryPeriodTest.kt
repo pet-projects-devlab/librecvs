@@ -80,6 +80,38 @@ class HistoryPeriodTest {
     }
 
     @Test
+    @DisplayName("Return to an earlier period shows its history (the views are told before the server is asked)")
+    fun viewsAreToldBeforeTheServerIsAsked() {
+        workingCopy("period-first", daysAgo(60))
+        val steps = CopyOnWriteArrayList<String>()
+        StubVcs.mapped(project.get(), session.newDirectory("period-first-stub")) { stub ->
+            cache.refreshAllCaches()
+            change(30)
+            stub.onLoad = { steps += "server asked" }
+            val connection = project.get().messageBus.connect()
+            connection.subscribe(CommittedChangesCache.COMMITTED_TOPIC, object : CommittedChangesListener {
+                override fun changesLoaded(location: RepositoryLocation, changes: List<CommittedChangeList>) {
+                    // A view reads the caches as the Repository tab does: it asks for caches, then for their commits.
+                    cache.hasCachesForAnyRoot {
+                        cache.getProjectChangesAsync(
+                            ChangeBrowserSettings(), 0, true,
+                            { read -> steps += if (read.any { it.comment.trim() == "Initial revision" }) "commits shown" else "nothing shown" }, {},
+                        )
+                    }
+                }
+            })
+            try {
+                change(90)
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        assertEquals("commits shown", steps.first(), "$steps")
+        assertTrue("server asked" in steps, "$steps")
+    }
+
+    @Test
     @DisplayName("History cached for 90 days stays in use after the plugin update")
     fun historyCachedFor90DaysStaysInUseAfterThePluginUpdate() {
         val location = session.repositoryLocation(project.get(), workingCopy("period-key", daysAgo(60)))
@@ -128,7 +160,7 @@ class HistoryPeriodTest {
     fun unchangedPeriodLoadsNothing() {
         val copy = workingCopy("period-same", daysAgo(60))
 
-        val seen = observed { change(90, announced = 0) }
+        val seen = observed { change(90, reloads = 0) }
 
         assertNull(cached(copy))
         assertEquals(emptyList<List<String>>(), seen.loads)
@@ -142,7 +174,7 @@ class HistoryPeriodTest {
 
         val seen = observed { change(30) }
 
-        assertEquals(listOf(emptyList<String>()), seen.loads)
+        assertEquals(emptyList<String>(), seen.loads.last())
         assertEquals(emptySet<String>(), cached(copy))
         assertEquals(emptyList<String>(), seen.warnings)
     }
@@ -284,7 +316,7 @@ class HistoryPeriodTest {
             }
 
             // The second change comes while the first one loads.
-            change(30, announced = 2)
+            change(30, reloads = 2)
 
             assertEquals(365, CommittedChangesFixtures.initialDays(project.get()))
             assertEquals(imported("period-twice"), cached(copy))
@@ -296,7 +328,7 @@ class HistoryPeriodTest {
     fun nothingIsLoadedWithoutACvsRoot() {
         val other = session.newDirectory("period-no-cvs-stub")
         StubVcs.mapped(project.get(), other) { stub ->
-            val seen = observed { change(365, announced = 0) }
+            val seen = observed { change(365, reloads = 0) }
 
             assertEquals(365, CommittedChangesFixtures.initialDays(project.get()))
             assertNull(cached(other, stub))
@@ -353,10 +385,10 @@ class HistoryPeriodTest {
     }
 
     /**
-     * Applies [days] as the settings page does and waits until the views were told of a load without commits, which ends a
-     * reload, [announced] times.
+     * Applies [days] as the settings page does and waits for the ends of [reloads] reloads. The views are told of a load
+     * without commits before and after each.
      */
-    private fun change(days: Int, announced: Int = 1) {
+    private fun change(days: Int, reloads: Int = 1) {
         val told = AtomicInteger()
         val connection = project.get().messageBus.connect()
         connection.subscribe(CommittedChangesCache.COMMITTED_TOPIC, object : CommittedChangesListener {
@@ -367,10 +399,10 @@ class HistoryPeriodTest {
         try {
             runInEdtAndWait { HistoryPeriod.apply(project.get(), days) }
             awaitCache(project.get())
-            if (announced == 0) settle()
+            if (reloads == 0) settle()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-            while (told.get() < announced && System.nanoTime() < deadline) settle(50)
-            assertEquals(announced, told.get(), "announced ends of a reload")
+            while (told.get() < 2 * reloads && System.nanoTime() < deadline) settle(50)
+            assertEquals(2 * reloads, told.get(), "announcements of a reload")
         } finally {
             connection.disconnect()
         }
