@@ -82,7 +82,7 @@ class HistoryPeriodTest {
     @Test
     @DisplayName("Return to an earlier period shows its history (the views are told before the server is asked)")
     fun viewsAreToldBeforeTheServerIsAsked() {
-        workingCopy("period-first", daysAgo(60))
+        val copy = workingCopy("period-first", daysAgo(60))
         val steps = CopyOnWriteArrayList<String>()
         StubVcs.mapped(project.get(), session.newDirectory("period-first-stub")) { stub ->
             cache.refreshAllCaches()
@@ -91,13 +91,8 @@ class HistoryPeriodTest {
             val connection = project.get().messageBus.connect()
             connection.subscribe(CommittedChangesCache.COMMITTED_TOPIC, object : CommittedChangesListener {
                 override fun changesLoaded(location: RepositoryLocation, changes: List<CommittedChangeList>) {
-                    // A view reads the caches as the Repository tab does: it asks for caches, then for their commits.
-                    cache.hasCachesForAnyRoot {
-                        cache.getProjectChangesAsync(
-                            ChangeBrowserSettings(), 0, true,
-                            { read -> steps += if (read.any { it.comment.trim() == "Initial revision" }) "commits shown" else "nothing shown" }, {},
-                        )
-                    }
+                    // As the Repository tab: it asks for caches first and reads them when it has the answer.
+                    cache.hasCachesForAnyRoot { steps += if (cached(copy) == imported("period-first")) "view reads the commits" else "view reads nothing" }
                 }
             })
             try {
@@ -107,8 +102,7 @@ class HistoryPeriodTest {
             }
         }
 
-        assertEquals("commits shown", steps.first(), "$steps")
-        assertTrue("server asked" in steps, "$steps")
+        assertEquals(listOf("view reads the commits", "server asked", "view reads the commits"), steps.toList())
     }
 
     @Test

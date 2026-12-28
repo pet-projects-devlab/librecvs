@@ -4,6 +4,7 @@ import by.devlab.cvs.errors.OfflineRoots;
 import com.intellij.cvsSupport2.CvsVcs2;
 import com.intellij.cvsSupport2.changeBrowser.CvsCommittedChangesProvider;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vcs.ProjectLevelVcsManager;
@@ -57,24 +58,46 @@ public final class HistoryPeriod {
     CommittedChangesCache cache = CommittedChangesCache.getInstance(project);
     if (days == days(project) || !write(() -> cache.getState().setInitialDays(days))) return;
     if (!ProjectLevelVcsManager.getInstance(project).checkVcsIsActive(CvsVcs2.getKey().getName())) return;
-    cache.refreshAllCachesAsync(true, false);
-    cache.refreshIncomingChangesAsync();
-    // The cache answers after the refreshes above, on the UI thread; the look-up of the CVS roots reads files.
-    cache.hasCachesForAnyRoot(ignored -> ApplicationManager.getApplication().executeOnPooledThread(() -> reloaded(project)));
+    // The look-up of the CVS roots reads files. A settings dialog may still be open.
+    ModalityState modality = ModalityState.defaultModalityState();
+    ApplicationManager.getApplication().executeOnPooledThread(() -> announce(project, modality, () -> reload(project)));
   }
 
   /**
-   * Names the offline roots, for which nothing was loaded, and makes the open views read the caches again: the IDE does
-   * not announce a load without commits, so a view would keep the commits of the earlier period.
+   * Loads the history after the open views have read the caches again, so that an earlier period shows its commits before
+   * the server answers. A view asks for caches and reads them when it has the answer; the same question asked after it is
+   * answered after it.
    */
+  private static void reload(@NotNull Project project) {
+    CommittedChangesCache cache = CommittedChangesCache.getInstance(project);
+    cache.hasCachesForAnyRoot(ignored -> {
+      cache.refreshAllCachesAsync(true, false);
+      cache.refreshIncomingChangesAsync();
+      // Answered after the refreshes above.
+      cache.hasCachesForAnyRoot(refreshed -> ApplicationManager.getApplication().executeOnPooledThread(() -> reloaded(project)));
+    });
+  }
+
+  /** Names the offline roots, for which nothing was loaded, and makes the open views read the caches again. */
   static void reloaded(@NotNull Project project) {
     if (project.isDisposed()) return;
     OfflineRoots.warn(project);
+    announce(project, ModalityState.nonModal(), () -> {});
+  }
+
+  /**
+   * Makes the open views read the caches again on the UI thread, then runs {@code next} there. The IDE does not announce a
+   * load without commits, so a view would keep the commits of the earlier period.
+   */
+  private static void announce(@NotNull Project project, @NotNull ModalityState modality, @NotNull Runnable next) {
+    if (project.isDisposed()) return;
     RepositoryLocation location = anyLocation(project);
-    if (location == null) return;
-    ApplicationManager.getApplication().invokeLater(
-      () -> project.getMessageBus().syncPublisher(CommittedChangesCache.COMMITTED_TOPIC).changesLoaded(location, List.of()),
-      project.getDisposed());
+    ApplicationManager.getApplication().invokeLater(() -> {
+      if (location != null) {
+        project.getMessageBus().syncPublisher(CommittedChangesCache.COMMITTED_TOPIC).changesLoaded(location, List.of());
+      }
+      next.run();
+    }, modality, project.getDisposed());
   }
 
   private static @Nullable RepositoryLocation anyLocation(@NotNull Project project) {
