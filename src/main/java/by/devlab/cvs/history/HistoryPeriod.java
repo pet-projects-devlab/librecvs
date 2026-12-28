@@ -26,6 +26,10 @@ import java.util.function.IntSupplier;
 public final class HistoryPeriod {
   private static final Logger LOG = Logger.getInstance(HistoryPeriod.class);
 
+  /** The range of the IDE's own dialog, which would reject other values. */
+  public static final int MIN_DAYS = 1;
+  public static final int MAX_DAYS = 720;
+
   /** The IDE's default, and the period in use when the IDE's value cannot be read. */
   public static final int DEFAULT_DAYS = 90;
 
@@ -82,18 +86,25 @@ public final class HistoryPeriod {
     return null;
   }
 
-  static boolean isAvailable(@NotNull IntSupplier read, @NotNull IntConsumer write) {
-    return true;
+  /** Whether the period can be read and saved; false when an IDE update removed the class or a member of its value. */
+  public static boolean isAvailable(@NotNull Project project) {
+    CommittedChangesCache cache = CommittedChangesCache.getInstance(project);
+    return isAvailable(() -> cache.getState().getInitialDays(), days -> cache.getState().setInitialDays(days));
   }
 
-  /** Runs {@code access}, a write of the IDE's value; false when an IDE update removed its class or member. */
+  /** Writes back the value it reads, so that a missing setter is found before the user edits the field. */
+  static boolean isAvailable(@NotNull IntSupplier read, @NotNull IntConsumer write) {
+    return write(() -> write.accept(read.getAsInt()));
+  }
+
+  /** Runs {@code access} to the IDE's value; false when an IDE update removed its class or member. */
   static boolean write(@NotNull Runnable access) {
     try {
       access.run();
       return true;
     }
     catch (LinkageError | ClassCastException e) {
-      LOG.debug("Cannot write the initial days of the committed changes cache", e);
+      LOG.debug("Cannot access the initial days of the committed changes cache", e);
       return false;
     }
   }

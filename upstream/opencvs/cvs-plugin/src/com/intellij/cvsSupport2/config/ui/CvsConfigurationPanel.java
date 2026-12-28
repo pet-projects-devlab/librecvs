@@ -15,7 +15,9 @@
  */
 package com.intellij.cvsSupport2.config.ui;
 
+import by.devlab.cvs.history.HistoryPeriodField;
 import by.devlab.cvs.team.TeamFeaturesSettings;
+import com.intellij.CvsBundle;
 import com.intellij.cvsSupport2.config.CvsApplicationLevelConfiguration;
 import com.intellij.cvsSupport2.config.CvsConfiguration;
 import com.intellij.cvsSupport2.config.CvsRootConfiguration;
@@ -27,6 +29,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.TextComponentAccessor;
 import com.intellij.openapi.ui.TextFieldWithBrowseButton;
 import com.intellij.cvsSupport2.Options;
+import com.intellij.ui.JBIntSpinner;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.*;
@@ -61,8 +64,17 @@ public class CvsConfigurationPanel {
   private JCheckBox myPutOnTag;
   private final TeamFeaturesSettings myTeamFeatures;
 
+  // LibreCVS upstream-patch: the history period (history-period-setting).
+  private JBIntSpinner myHistoryPeriod;
+  private final HistoryPeriodField myHistoryPeriodField;
+  private final Project myProject;
+
   public CvsConfigurationPanel(final Project project) {
     myTeamFeatures = TeamFeaturesSettings.getInstance(project);
+    // LibreCVS upstream-patch: the history period (history-period-setting).
+    myProject = project;
+    myHistoryPeriodField = new HistoryPeriodField(myHistoryPeriod);
+    myHistoryPeriod.setToolTipText(CvsBundle.message("tooltip.history.period"));
     myOnFileMergedWithConflictGroup = new JRadioButton[]{
       myShowDialogOnMergedWithConflict,
       myGetLatestVersionOnMergedWithConflict,
@@ -73,6 +85,11 @@ public class CvsConfigurationPanel {
       final ConfigureCvsGlobalSettingsDialog dialog = new ConfigureCvsGlobalSettingsDialog(project);
       dialog.show();
     });
+  }
+
+  // LibreCVS upstream-patch: called by the form for its custom components (history-period-setting).
+  private void createUIComponents() {
+    myHistoryPeriod = HistoryPeriodField.createSpinner();
   }
 
   public static void addBrowseHandler(Project project, final TextFieldWithBrowseButton field, final String title) {
@@ -106,6 +123,8 @@ public class CvsConfigurationPanel {
     myCopyFileList.setSelected(myTeamFeatures.getCopyFileList());
     myWeeklyTag.setSelected(myTeamFeatures.getWeeklyTag());
     myPutOnTag.setSelected(myTeamFeatures.getPutOnTag());
+    // LibreCVS upstream-patch: the history period (history-period-setting).
+    myHistoryPeriodField.reset(myProject);
 
     myDefaultTextFileKeywordSubstitution.removeAllItems();
     for (final KeywordSubstitutionWrapper keywordSubstitution : KeywordSubstitutionWrapper.values()) {
@@ -135,6 +154,8 @@ public class CvsConfigurationPanel {
     // LibreCVS upstream-patch: the "Team workflow" group (team-features).
     myTeamFeatures.update(myShowTags.isSelected(), myCopyFileList.isSelected(),
                           myWeeklyTag.isSelected(), myPutOnTag.isSelected());
+    // LibreCVS upstream-patch: the history period (history-period-setting).
+    myHistoryPeriodField.apply(myProject);
   }
 
   private String selectedSubstitution() {
@@ -152,7 +173,9 @@ public class CvsConfigurationPanel {
            && myTeamFeatures.getShowTags() == myShowTags.isSelected()
            && myTeamFeatures.getCopyFileList() == myCopyFileList.isSelected()
            && myTeamFeatures.getWeeklyTag() == myWeeklyTag.isSelected()
-           && myTeamFeatures.getPutOnTag() == myPutOnTag.isSelected();
+           && myTeamFeatures.getPutOnTag() == myPutOnTag.isSelected()
+           // LibreCVS upstream-patch: the history period (history-period-setting).
+           && !myHistoryPeriodField.isModified(myProject);
   }
 
   public JComponent getPanel() {
