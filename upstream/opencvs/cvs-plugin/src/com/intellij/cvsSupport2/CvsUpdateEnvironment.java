@@ -28,11 +28,11 @@ import com.intellij.cvsSupport2.cvshandlers.CvsUpdatePolicy;
 import com.intellij.cvsSupport2.cvshandlers.UpdateHandler;
 import com.intellij.cvsSupport2.updateinfo.UpdatedFilesProcessor;
 import com.intellij.cvsSupport2.util.CvsVfsUtil;
-import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.cvsIntegration.CvsResult;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.progress.ProgressIndicator;
+import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Ref;
 import com.intellij.openapi.util.io.FileUtil;
@@ -176,21 +176,25 @@ public class CvsUpdateEnvironment implements UpdateEnvironment {
     final List<VirtualFile> readOnlyFiles = new ArrayList<>();
     final List<VirtualFile> files = new ArrayList<>();
 
-    for (final String path : paths) {
-      final VirtualFile virtualFile = CvsVfsUtil.findFileByIoFile(new File(path));
-      if (virtualFile != null) {
-        files.add(virtualFile);
-        if (!virtualFile.isWritable()) {
-          readOnlyFiles.add(virtualFile);
+    // LibreCVS upstream-patch: this runs on the EDT, where looking files up and refreshing them are slow operations.
+    offEdt(project, () -> {
+      for (final String path : paths) {
+        final VirtualFile virtualFile = CvsVfsUtil.findFileByIoFile(new File(path));
+        if (virtualFile != null) {
+          files.add(virtualFile);
+          if (!virtualFile.isWritable()) {
+            readOnlyFiles.add(virtualFile);
+          }
         }
       }
-    }
+    });
 
     if (readOnlyFiles.size() > 0) {
       final CvsHandler editHandler = CommandCvsHandler.createEditHandler(VfsUtil.toVirtualFileArray(readOnlyFiles),
                                                                          CvsConfiguration.getInstance(project).RESERVED_EDIT);
       new CvsOperationExecutor(true, project, ModalityState.current()).performActionSync(editHandler, CvsOperationExecutorCallback.EMPTY);
-      ApplicationManager.getApplication().runWriteAction(() -> {
+      // LibreCVS upstream-patch: see above.
+      offEdt(project, () -> {
         for(VirtualFile file: readOnlyFiles) {
           file.refresh(false, false);
         }
@@ -201,6 +205,12 @@ public class CvsUpdateEnvironment implements UpdateEnvironment {
       return AbstractVcsHelper.getInstance(project).showMergeDialog(files, new CvsMergeProvider());
     }
     return Collections.emptyList();
+  }
+
+  /** LibreCVS upstream-patch: runs `action` on a background thread under a modal progress and waits for it. */
+  private static void offEdt(Project project, Runnable action) {
+    ProgressManager.getInstance().runProcessWithProgressSynchronously(
+      action, CvsBundle.message("progress.text.preparing.for.action", CvsBundle.message("operation.name.merge")), false, project);
   }
 
 

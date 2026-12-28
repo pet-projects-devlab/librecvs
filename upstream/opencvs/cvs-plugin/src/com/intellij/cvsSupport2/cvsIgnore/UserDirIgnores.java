@@ -18,7 +18,6 @@ package com.intellij.cvsSupport2.cvsIgnore;
 import com.intellij.cvsSupport2.CvsUtil;
 import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.application.ApplicationManager;
-import com.intellij.openapi.application.ModalityState;
 import com.intellij.util.SystemProperties;
 import org.jetbrains.annotations.NonNls;
 import org.netbeans.lib.cvsclient.util.SimpleStringPattern;
@@ -32,6 +31,8 @@ import java.util.List;
 public class UserDirIgnores{
 
   private List<SimpleStringPattern> myPatterns;
+  // LibreCVS upstream-patch: the file is a parameter for tests.
+  private final File myFile;
   @NonNls private static final File ourUserHomeCVSIgnoreFile;
 
   static {
@@ -48,16 +49,25 @@ public class UserDirIgnores{
     }
   }
 
+  public UserDirIgnores() {
+    this(ourUserHomeCVSIgnoreFile);
+  }
+
+  public UserDirIgnores(File file) {
+    myFile = file;
+  }
+
   public List<SimpleStringPattern> getPatterns(){
     if (myPatterns == null){
-      myPatterns = createUserDirIgnoredFilesInfo();
+      myPatterns = createUserDirIgnoredFilesInfo(myFile);
     }
     return myPatterns;
   }
 
-  private static List<SimpleStringPattern> createUserDirIgnoredFilesInfo() {
-    final File file = userHomeCvsIgnoreFile();
-    ApplicationManager.getApplication().invokeLater(() -> CvsVfsUtil.refreshAndFindFileByIoFile(file), ModalityState.NON_MODAL);
+  private static List<SimpleStringPattern> createUserDirIgnoredFilesInfo(File file) {
+    // LibreCVS upstream-patch: makes the IDE notice later edits of the file. Not on the EDT, where a refresh is a slow
+    // operation, nor here: the caller may hold the read lock, under which a synchronous refresh can deadlock.
+    ApplicationManager.getApplication().executeOnPooledThread(() -> CvsVfsUtil.refreshAndFindFileByIoFile(file));
     return IgnoredFilesInfoImpl.getPattensFor(file);
   }
 

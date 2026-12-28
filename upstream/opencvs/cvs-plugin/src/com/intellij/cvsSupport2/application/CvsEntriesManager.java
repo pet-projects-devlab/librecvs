@@ -12,6 +12,8 @@ import com.intellij.cvsSupport2.cvsstatuses.CvsEntriesListener;
 import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.project.Project;
@@ -21,6 +23,7 @@ import com.intellij.openapi.vcs.FileStatusManager;
 import com.intellij.openapi.vcs.changes.VcsDirtyScopeManager;
 import com.intellij.openapi.vfs.*;
 import com.intellij.util.ArrayUtilRt;
+import com.intellij.util.concurrency.AppExecutorUtil;
 import com.intellij.util.containers.ContainerUtil;
 import gnu.trove.THashMap;
 import gnu.trove.THashSet;
@@ -31,6 +34,9 @@ import org.netbeans.lib.cvsclient.admin.Entry;
 import java.io.File;
 import java.util.Collection;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /**
  * author: lesya
@@ -50,6 +56,8 @@ public class CvsEntriesManager implements VirtualFileListener {
   private final Map<String, CvsConnectionSettings> myStringToSettingsMap = new THashMap<>();
   private final UserDirIgnores myUserDirIgnores = new UserDirIgnores();
   private Disposable listenerDisposable;
+  // LibreCVS upstream-patch: looks up the files whose listeners are to be told, one after another to keep their order.
+  private final Executor myLookupExecutor = AppExecutorUtil.createBoundedApplicationPoolExecutor("CVS entries lookup", 1);
 
   public static CvsEntriesManager getInstance() {
     // LibreCVS upstream-patch: the application's getService; ServiceManager is deprecated.
@@ -211,12 +219,27 @@ public class CvsEntriesManager implements VirtualFileListener {
     cvsInfo.clearFilter();
     if (cvsInfo.isLoaded()) {
       cvsInfo.clearAll();
-      ApplicationManager.getApplication().invokeLater(() -> {
-        if (parent.isValid()) {
-          onEntriesChanged(parent);
-        }
-      });
+      notifyLater(() -> {
+        // The listeners ask for the children; loaded here, they cost the EDT nothing.
+        if (parent.isValid()) parent.getChildren();
+        return parent;
+      }, this::onEntriesChanged);
     }
+  }
+
+  /**
+   * LibreCVS upstream-patch: finds a file on a background thread, since a file the IDE has not loaded yet is a slow
+   * operation on the EDT, then calls `listeners` with it on the EDT, in the order of the calls of this method.
+   */
+  private void notifyLater(Callable<@Nullable VirtualFile> lookup, Consumer<VirtualFile> listeners) {
+    final ModalityState modality = ModalityState.defaultModalityState();
+    myLookupExecutor.execute(() -> {
+      final VirtualFile file = ReadAction.nonBlocking(lookup).executeSynchronously();
+      if (file == null) return;
+      ApplicationManager.getApplication().invokeLater(() -> {
+        if (file.isValid()) listeners.accept(file);
+      }, modality);
+    });
   }
 
   @Nullable
@@ -238,12 +261,7 @@ public class CvsEntriesManager implements VirtualFileListener {
 
     cvsInfo.setEntryAndReturnReplacedEntry(entry);
 
-    ApplicationManager.getApplication().invokeLater(() -> {
-      final VirtualFile file = CvsVfsUtil.findChild(parent, entry.getFileName());
-      if (file != null) {
-        onEntryChanged(file);
-      }
-    });
+    notifyLater(() -> parent.isValid() ? CvsVfsUtil.findChild(parent, entry.getFileName()) : null, this::onEntryChanged);
   }
 
   public void removeEntryForFile(final File parent, final String fileName) {
@@ -252,16 +270,7 @@ public class CvsEntriesManager implements VirtualFileListener {
 
     cvsInfo.removeEntryNamed(fileName);
 
-    final VirtualFile[] file = new VirtualFile[1];
-
-    ApplicationManager.getApplication().invokeLater(() -> {
-      ApplicationManager.getApplication().runReadAction(() -> {
-        file[0] = LocalFileSystem.getInstance().findFileByIoFile(new File(parent, fileName));
-      });
-      if (file[0] != null) {
-        onEntryChanged(file[0]);
-      }
-    });
+    notifyLater(() -> LocalFileSystem.getInstance().findFileByIoFile(new File(parent, fileName)), this::onEntryChanged);
   }
 
   private void onEntriesChanged(final VirtualFile parent) {
