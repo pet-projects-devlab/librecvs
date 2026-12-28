@@ -1,12 +1,14 @@
 package by.devlab.cvs.history
 
+import by.devlab.cvs.tagging.WeekTag
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList.FileRevision
 import java.nio.file.Path
+import java.time.LocalDate
 
 /**
  * The text "Copy File List" puts into the clipboard (repository-tags, requirement "Copy File List of a changeset"):
- * the files of the selected changesets whose newest selected revision carries the current week tag, then those that
- * lack it.
+ * the files of the selected changesets whose newest selected revision carries the week tag of its commit, then those
+ * that lack it, week by week.
  */
 object ChangesetFileList {
 
@@ -14,29 +16,30 @@ object ChangesetFileList {
     data class WorkingCopy(val root: Path, val module: String)
 
     /**
-     * One selected changeset: its [repository] (CVSROOT), its [files], the loaded tags of that repository and how
-     * its repository paths are written.
+     * One selected changeset: its [repository] (CVSROOT), its [files], the loaded tags of that repository, the local
+     * [date] of the commit and how its repository paths are written.
      */
     class Selected(
         val repository: String,
         val files: List<FileRevision>,
         val tags: TagIndex?,
+        val date: LocalDate,
         val display: (String) -> String,
     )
 
     /** The text of one changeset: [text] of several with [files] as the only selection. */
-    fun text(files: List<FileRevision>, tags: TagIndex?, weekTag: String, display: (String) -> String): String =
-        text(listOf(Selected("", files, tags, display)), weekTag)
+    fun text(files: List<FileRevision>, tags: TagIndex?, date: LocalDate, display: (String) -> String): String =
+        text(listOf(Selected("", files, tags, date, display)))
 
     /**
      * The files of [changesets], each once with its newest revision among them (the latest commit time; on a tie the
      * later one in selection order), except those whose newest revision removed them, written by their changeset's
-     * display and sorted as the changed-files tree shows them, in two lists: first those that carry [weekTag] at that
-     * revision in their changeset's tags; then, when some lack it, `Not tagged <weekTag>:` and those files, after an
-     * empty line when the first list is not empty. A file whose module the tags do not cover (or with no tags) is
-     * always in the first list.
+     * display and sorted as the changed-files tree shows them. Each is checked against the [WeekTag] of its changeset's
+     * date: first come those that carry it at that revision in their changeset's tags; then, for each week with files
+     * that lack it, the oldest first, `Not tagged <week tag>:` and those files. An empty line separates the parts. A
+     * file whose module the tags do not cover (or with no tags) is always in the first list.
      */
-    fun text(changesets: List<Selected>, weekTag: String): String {
+    fun text(changesets: List<Selected>): String {
         val newest = LinkedHashMap<Pair<String, String>, Pair<Selected, FileRevision>>()
         for (changeset in changesets) {
             for (file in changeset.files) {
@@ -46,15 +49,18 @@ object ChangesetFileList {
             }
         }
         val listed = newest.values.filterNot { (_, file) -> file.removal() }
-            .map { (changeset, file) -> Triple(changeset.display(file.path()), changeset.tags, file) }
+            .map { (changeset, file) -> Triple(changeset.display(file.path()), changeset, file) }
             .sortedWith(compareBy(TREE_ORDER) { it.first })
-        val (notTagged, tagged) = listed.partition { (_, tags, file) ->
-            tags != null && tags.covers(file.path()) && weekTag !in tags.tagsOf(file.path(), file.number())
+        val (notTagged, tagged) = listed.partition { (_, changeset, file) ->
+            val tags = changeset.tags
+            tags != null && tags.covers(file.path()) && WeekTag.of(changeset.date) !in tags.tagsOf(file.path(), file.number())
+        }
+        val weeks = notTagged.map { it.second.date }.distinct().sorted().map(WeekTag::of).distinct()
+        val sections = weeks.map { week ->
+            "Not tagged $week:\n" + notTagged.filter { WeekTag.of(it.second.date) == week }.joinToString("\n") { it.first }
         }
         val first = tagged.joinToString("\n") { it.first }
-        if (notTagged.isEmpty()) return first
-        val second = "Not tagged $weekTag:\n" + notTagged.joinToString("\n") { it.first }
-        return if (tagged.isEmpty()) second else "$first\n\n$second"
+        return (listOf(first).filter { it.isNotEmpty() } + sections).joinToString("\n\n")
     }
 
     /**

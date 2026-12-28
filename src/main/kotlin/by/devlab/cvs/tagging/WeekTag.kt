@@ -1,7 +1,9 @@
 package by.devlab.cvs.tagging
 
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.IsoFields
+import java.util.Date
 
 /**
  * The weekly tag `Dwwyyyy`: `D`, the two-digit ISO 8601 week number and the four-digit ISO 8601 week-based year
@@ -12,6 +14,9 @@ object WeekTag {
     @JvmStatic
     fun of(date: LocalDate): String =
         "D%02d%04d".format(date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR), date.get(IsoFields.WEEK_BASED_YEAR))
+
+    /** The local date of [time], the day whose week [current] names at that time. */
+    fun localDate(time: Date, zone: ZoneId = ZoneId.systemDefault()): LocalDate = time.toInstant().atZone(zone).toLocalDate()
 
     /** The weekly tag of today's local date. */
     @JvmStatic

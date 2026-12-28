@@ -20,15 +20,18 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vcs.VcsDataKeys
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
+import java.time.LocalDate
 
 /**
  * "Copy File List" in the Repository view's context menu (repository-tags, requirement "Copy File List of a
- * changeset"): copies the files of the selected CVS changesets and those whose newest selected revision lacks the
- * current week tag, reading the tags of the involved modules first when they are not loaded. It works on tags of its
+ * changeset"): copies the files of the selected CVS changesets and those whose newest selected revision lacks the week
+ * tag of its commit, reading the tags of the involved modules first when they are not loaded. It works on tags of its
  * own: with the tag display off none are ever loaded and each use reads them, and turning the display off meanwhile does
  * not change the text (team-features-settings design decision 15).
  */
-class CopyFileListAction(private val weekTag: () -> String = WeekTag::current) : DumbAwareAction() {
+class CopyFileListAction(
+    private val commitDate: (CvsChangeList) -> LocalDate = { WeekTag.localDate(it.commitDate) },
+) : DumbAwareAction() {
 
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
@@ -50,21 +53,21 @@ class CopyFileListAction(private val weekTag: () -> String = WeekTag::current) :
         for (root in changesets.map { it.environment.cvsRootAsString }) {
             RepositoryTags.getInstance(project).index(root)?.let { tags[root] = it }
         }
-        val week = weekTag()
+        val dates = changesets.map(commitDate)
         object : Task.Backgroundable(project, "Copying the file list", true) {
             override fun run(indicator: ProgressIndicator) {
                 val failed = loadMissingTags(project, changesets, tags, indicator)
                 indicator.checkCanceled()
                 val base = project.basePath?.let { real(Path.of(it)) }
                 val copies = HashMap<String, List<WorkingCopy>>()
-                val selected = changesets.map { changeset ->
+                val selected = changesets.zip(dates).map { (changeset, date) ->
                     val root = changeset.environment.cvsRootAsString
                     val rootCopies = copies.getOrPut(root) { workingCopies(project, changeset) }
-                    ChangesetFileList.Selected(root, changeset.fileRevisions, tags[root]) { path ->
+                    ChangesetFileList.Selected(root, changeset.fileRevisions, tags[root], date) { path ->
                         ChangesetFileList.displayPath(path, rootCopies, base)
                     }
                 }
-                val text = ChangesetFileList.text(selected, week)
+                val text = ChangesetFileList.text(selected)
                 CopyPasteManager.getInstance().setContents(StringSelection(text))
                 if (failed.isNotEmpty()) warn(project, failed)
             }

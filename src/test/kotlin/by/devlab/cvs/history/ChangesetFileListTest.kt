@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
+import java.time.LocalDate
 
 /**
  * Capability repository-tags, requirement "Copy File List of a changeset": the text Copy File List puts into the
@@ -20,8 +21,11 @@ class ChangesetFileListTest {
     private fun file(path: String, revision: String, removal: Boolean = false, time: Long = 0L) =
         FileRevision(path, revision, removal, time)
 
-    private fun selected(vararg files: FileRevision, tags: TagIndex? = null) =
-        ChangesetFileList.Selected("repo", files.toList(), tags, display)
+    /** A day of the week `D502026`. */
+    private val week50 = LocalDate.of(2026, 12, 9)
+
+    private fun selected(vararg files: FileRevision, tags: TagIndex? = null, date: LocalDate = week50) =
+        ChangesetFileList.Selected("repo", files.toList(), tags, date, display)
 
     private val changeset = listOf(
         file("module-a/Main.txt", "1.4"),
@@ -36,7 +40,7 @@ class ChangesetFileListTest {
 
         assertEquals(
             "/module-a/src/App.txt\n/module-a/src/Login.txt\n/module-a/Main.txt",
-            ChangesetFileList.text(changeset, tags, "D502026", display),
+            ChangesetFileList.text(changeset, tags, week50, display),
         )
     }
 
@@ -54,7 +58,7 @@ class ChangesetFileListTest {
         assertEquals(
             "/module-a/src/App.txt\n\n" +
                 "Not tagged D502026:\n/module-a/src/Login.txt\n/module-a/Main.txt",
-            ChangesetFileList.text(changeset, tags, "D502026", display),
+            ChangesetFileList.text(changeset, tags, week50, display),
         )
     }
 
@@ -65,7 +69,7 @@ class ChangesetFileListTest {
 
         assertEquals(
             "Not tagged D502026:\n/module-a/Main.txt",
-            ChangesetFileList.text(files, TagIndex.build(emptyMap()), "D502026", display),
+            ChangesetFileList.text(files, TagIndex.build(emptyMap()), week50, display),
         )
     }
 
@@ -76,7 +80,7 @@ class ChangesetFileListTest {
 
         assertEquals(
             "Not tagged D502026:\n/module-a/src/App.txt\n/module-a/src/Login.txt\n/module-a/Main.txt",
-            ChangesetFileList.text(changeset, tags, "D502026", display),
+            ChangesetFileList.text(changeset, tags, week50, display),
         )
     }
 
@@ -99,9 +103,9 @@ class ChangesetFileListTest {
     @DisplayName("Copy File List with unreadable tags")
     fun copyFileListWithUnreadableTags() {
         val first = "/module-a/src/App.txt\n/module-a/src/Login.txt\n/module-a/Main.txt"
-        assertEquals(first, ChangesetFileList.text(changeset, null, "D502026", display))
+        assertEquals(first, ChangesetFileList.text(changeset, null, week50, display))
         val otherModule = TagIndex.EMPTY.replacing("module-b", TagIndex.build(emptyMap()))
-        assertEquals(first, ChangesetFileList.text(changeset, otherModule, "D502026", display))
+        assertEquals(first, ChangesetFileList.text(changeset, otherModule, week50, display))
     }
 
     @Test
@@ -112,7 +116,7 @@ class ChangesetFileListTest {
 
         assertEquals(
             "/module-a/src/App.txt\n/module-a/src/Login.txt\n/module-a/Main.txt",
-            ChangesetFileList.text(listOf(first, second), "D502026"),
+            ChangesetFileList.text(listOf(first, second)),
         )
     }
 
@@ -124,8 +128,8 @@ class ChangesetFileListTest {
             val older = selected(file("module-a/Main.txt", "1.2", time = 1_000), tags = tags)
             val newer = selected(file("module-a/Main.txt", "1.3", time = 2_000), tags = tags)
             val expected = if (tagged == "1.2") "Not tagged D502026:\n/module-a/Main.txt" else "/module-a/Main.txt"
-            assertEquals(expected, ChangesetFileList.text(listOf(older, newer), "D502026"), "tag on $tagged")
-            assertEquals(expected, ChangesetFileList.text(listOf(newer, older), "D502026"), "tag on $tagged, reversed")
+            assertEquals(expected, ChangesetFileList.text(listOf(older, newer)), "tag on $tagged")
+            assertEquals(expected, ChangesetFileList.text(listOf(newer, older)), "tag on $tagged, reversed")
         }
     }
 
@@ -135,7 +139,33 @@ class ChangesetFileListTest {
         val older = selected(file("module-a/Old.txt", "1.2", time = 1_000), file("module-a/Back.txt", "1.2", removal = true, time = 1_000))
         val newer = selected(file("module-a/Old.txt", "1.3", removal = true, time = 2_000), file("module-a/Back.txt", "1.3", time = 2_000))
 
-        assertEquals("/module-a/Back.txt", ChangesetFileList.text(listOf(older, newer), "D502026"))
-        assertEquals("/module-a/Back.txt", ChangesetFileList.text(listOf(newer, older), "D502026"))
+        assertEquals("/module-a/Back.txt", ChangesetFileList.text(listOf(older, newer)))
+        assertEquals("/module-a/Back.txt", ChangesetFileList.text(listOf(newer, older)))
+    }
+
+    @Test
+    @DisplayName("Copy File List with commits of several weeks")
+    fun copyFileListWithCommitsOfSeveralWeeks() {
+        // The tag names sort differently from the weeks: week 1 of 2027 is the newest.
+        val weeks = listOf(
+            "D522026" to LocalDate.of(2026, 12, 27),
+            "D532026" to LocalDate.of(2027, 1, 3),
+            "D012027" to LocalDate.of(2027, 1, 4),
+        )
+        val tags = TagIndex.build(weeks.associate { (week, _) -> "module-a/$week/Tagged.txt" to listOf(week to "1.2") })
+        val changesets = weeks.mapIndexed { i, (week, date) ->
+            selected(
+                file("module-a/$week/Tagged.txt", "1.2", time = i.toLong()),
+                file("module-a/$week/Forgotten.txt", "1.2", time = i.toLong()),
+                tags = tags, date = date,
+            )
+        }
+
+        val expected = "/module-a/D012027/Tagged.txt\n/module-a/D522026/Tagged.txt\n/module-a/D532026/Tagged.txt\n\n" +
+            "Not tagged D522026:\n/module-a/D522026/Forgotten.txt\n\n" +
+            "Not tagged D532026:\n/module-a/D532026/Forgotten.txt\n\n" +
+            "Not tagged D012027:\n/module-a/D012027/Forgotten.txt"
+        assertEquals(expected, ChangesetFileList.text(changesets))
+        assertEquals(expected, ChangesetFileList.text(changesets.reversed()))
     }
 }

@@ -31,14 +31,16 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
+import java.nio.file.Files
 import java.nio.file.Path
+import java.time.LocalDate
 import java.util.Date
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
  * Capability repository-tags, requirement "Copy File List of a changeset": the action runs against changesets loaded
- * from the throwaway server, with the week tag fixed to `D502026`.
+ * from the throwaway server, dated in the week `D502026`.
  */
 @TestApplication
 class CopyFileListActionTest {
@@ -49,6 +51,7 @@ class CopyFileListActionTest {
         val session = CvsTestSession()
 
         private const val WEEK = "D502026"
+        private val DAY = LocalDate.of(2026, 12, 9)
         private const val MARKER = "nothing copied yet"
     }
 
@@ -177,10 +180,36 @@ class CopyFileListActionTest {
 
         val text = perform(changeset, action = CopyFileListAction {
             settings.update(showTags = false, copyFileList = true)
-            WEEK
+            DAY
         })
 
         assertEquals("/copy-keep/src/App.txt\n\nNot tagged $WEEK:\n/copy-keep/src/Login.txt\n/copy-keep/Main.txt", text)
+    }
+
+    @Test
+    @DisplayName("Copy File List checks the week of the commit")
+    fun copyFileListChecksTheWeekOfTheCommit() {
+        val name = "copy-week"
+        val changeset = taggedChangeset(name) {
+            // 2026-12-09, week 50; Main.txt was put on the tag of the next week only.
+            listOf("Main.txt", "src/App.txt", "src/Login.txt").forEach { dateRevision("$name/$it", "2026.12.09.12.00.00") }
+            session.server.cvs("rtag", "-r", "1.2", "D512026", "$name/Main.txt")
+        }
+
+        assertEquals(
+            "/copy-week/src/App.txt\n\nNot tagged D502026:\n/copy-week/src/Login.txt\n/copy-week/Main.txt",
+            perform(changeset, action = CopyFileListAction()),
+        )
+    }
+
+    /** Gives revision 1.2 of [file] in the throwaway repository the commit time [date] (`yyyy.MM.dd.HH.mm.ss`, UTC). */
+    private fun dateRevision(file: String, date: String) {
+        val rcs = session.server.repositoryFile("$file,v")
+        val text = Files.readString(rcs, Charsets.ISO_8859_1)
+        val dated = text.replace(Regex("(\n1\\.2\ndate\t)[0-9.]+;"), "$1$date;")
+        check(dated != text) { "no revision 1.2 in $rcs" }
+        rcs.toFile().setWritable(true)
+        Files.writeString(rcs, dated, Charsets.ISO_8859_1)
     }
 
     private val settings: TeamFeaturesSettings get() = TeamFeaturesSettings.getInstance(project.get())
@@ -214,9 +243,10 @@ class CopyFileListActionTest {
     /**
      * A module [name] with `Main.txt`, `src/App.txt` and `src/Login.txt` checked out into the project's base
      * directory, all three edited in one commit (revisions 1.2); [WEEK] put on `src/App.txt` 1.2 and on
-     * `src/Login.txt` 1.1, `TEST` on `Main.txt` 1.2. Returns that commit's changeset.
+     * `src/Login.txt` 1.1, `TEST` on `Main.txt` 1.2; then [prepare] may change the repository. Returns that
+     * commit's changeset.
      */
-    private fun taggedChangeset(name: String): CvsChangeList {
+    private fun taggedChangeset(name: String, prepare: () -> Unit = {}): CvsChangeList {
         val files = listOf("Main.txt", "src/App.txt", "src/Login.txt")
         val seed = session.newDirectory("$name-seed")
         files.forEach { TestData.write(seed.resolve(it), "$it\n".toByteArray()) }
@@ -228,20 +258,21 @@ class CopyFileListActionTest {
         session.server.cvs("rtag", "-r", "1.2", WEEK, "$name/src/App.txt")
         session.server.cvs("rtag", "-r", "1.1", WEEK, "$name/src/Login.txt")
         session.server.cvs("rtag", "-r", "1.2", "TEST", "$name/Main.txt")
+        prepare()
         refreshed(project.get())
         return session.changesets(project.get(), copy).single { it.comment.trim() == "edit of three files" }
     }
 
     /** Whether the action is visible and enabled with [changesets] selected. */
     private fun presentation(vararg changesets: CommittedChangeList): Pair<Boolean, Boolean> {
-        val action = CopyFileListAction { WEEK }
+        val action = CopyFileListAction { DAY }
         val event = TestActionEvent.createTestEvent(action, context(*changesets))
         action.update(event)
         return event.presentation.isVisible to event.presentation.isEnabled
     }
 
     /** Runs [action] on [changesets] and returns the text it put into the clipboard. */
-    private fun perform(vararg changesets: CvsChangeList, action: CopyFileListAction = CopyFileListAction { WEEK }): String {
+    private fun perform(vararg changesets: CvsChangeList, action: CopyFileListAction = CopyFileListAction { DAY }): String {
         val clipboard = CopyPasteManager.getInstance()
         clipboard.setContents(StringSelection(MARKER))
         runInEdtAndWait { action.actionPerformed(TestActionEvent.createTestEvent(action, context(*changesets))) }
