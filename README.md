@@ -3,7 +3,9 @@
 CVS support for IntelliJ IDEA 2026.1 and later: browse repositories, check out and update working copies,
 commit with an optional tag, annotate files, inspect history, and work with branches and tags. The plugin
 talks to CVS servers through Java libraries and never runs a `cvs` executable, so local repositories
-(`:local:` or a bare path as CVSROOT) are rejected. The only supported connection method is `pserver`.
+(`:local:` or a bare path as CVSROOT) are rejected. It connects with `pserver`, `ext` or `ssh`: `ssh` goes through
+the built-in SSH client, and `ext` through an external rsh or ssh program set in the CVS root settings, the only
+external program the plugin starts.
 
 The plugin cannot be installed next to OpenCVS or JetBrains' CVS plugin: they register the same actions.
 
