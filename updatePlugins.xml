@@ -6,7 +6,7 @@
       <id>librecvs</id>
       <version>1.1.6</version>
       <idea-version since-build="261"/>
-      <vendor url="https://devlab.by">Pet Projects DevLab</vendor>
+      <vendor email="pet.projects@devlab.by" url="https://devlab.by">Pet Projects DevLab</vendor>
       <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.6/LibreCVS-1.1.6.zip</download-url>
       <tags>VCS</tags>
       <description><![CDATA[

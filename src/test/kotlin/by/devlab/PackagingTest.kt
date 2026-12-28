@@ -178,6 +178,7 @@ class PackagingTest {
         assertFalse(ideaVersion.hasAttribute("until-build"))
         val vendor = entry.children("vendor").single()
         assertEquals("Pet Projects DevLab", vendor.textContent)
+        assertEquals("pet.projects@devlab.by", vendor.getAttribute("email"))
         assertEquals("https://devlab.by", vendor.getAttribute("url"))
         assertEquals(
             "https://github.com/pet-projects-devlab/librecvs/releases/download/v${plugin.version}/LibreCVS-${plugin.version}.zip",

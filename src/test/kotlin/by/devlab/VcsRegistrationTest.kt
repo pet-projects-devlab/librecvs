@@ -43,10 +43,10 @@ class VcsRegistrationTest {
         // The version declared in build.gradle.kts, which the build passes to the tests.
         assertEquals(System.getProperty("librecvs.version"), plugin.version)
         assertEquals("Pet Projects DevLab", plugin.vendor)
+        assertEquals("pet.projects@devlab.by", plugin.vendorEmail)
+        assertEquals("https://devlab.by", plugin.vendorUrl)
         assertEquals("https://devlab.by", plugin.url)
         // The descriptor is OpenCVS's: nothing of upstream's identity may survive the build's patching.
-        assertTrue(plugin.vendorEmail.isNullOrEmpty(), "vendor email: ${plugin.vendorEmail}")
-        assertTrue(plugin.vendorUrl.isNullOrEmpty(), "vendor url: ${plugin.vendorUrl}")
         assertFalse(plugin.description.orEmpty().contains("jieyuexing"), plugin.description)
     }
 

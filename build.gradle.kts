@@ -109,7 +109,10 @@ intellijPlatform {
         id = "librecvs"
         name = "LibreCVS"
         vendor {
+            // All three: an attribute left out would keep the value of OpenCVS's vendor element.
             name = "Pet Projects DevLab"
+            email = "pet.projects@devlab.by"
+            url = "https://devlab.by"
         }
         description = pluginDescription
         changeNotes = pluginChangeNotes
@@ -169,9 +172,8 @@ tasks.named<org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask>("veri
     }
 }
 
-// The vendor block can set the vendor's name but cannot drop the email and url of OpenCVS's vendor element, so
-// they are removed from the patched descriptor, which also gets the plugin homepage (the url attribute of the root
-// element, which the plugin configuration cannot set); the upstream file stays untouched (design decision 8).
+// The patched descriptor gets the plugin homepage (the url attribute of the root element, which the plugin
+// configuration cannot set) and LibreCVS's own entries; the upstream file stays untouched (design decision 8).
 tasks.named<org.jetbrains.intellij.platform.gradle.tasks.PatchPluginXmlTask>("patchPluginXml") {
     inputs.file(descriptorAdditions)
     doLast {
@@ -181,7 +183,7 @@ tasks.named<org.jetbrains.intellij.platform.gradle.tasks.PatchPluginXmlTask>("pa
             .let { Regex("""<idea-plugin>(.*)</idea-plugin>""", RegexOption.DOT_MATCHES_ALL).find(it) }
             ?.groupValues?.get(1)
             ?: throw GradleException("no <idea-plugin> element in $descriptorAdditions")
-        val patched = descriptor.readText().replace(Regex("""<vendor\b[^>]*>"""), "<vendor>")
+        val patched = descriptor.readText()
             .replaceFirst(Regex("""<idea-plugin\b[^>]*>"""), """<idea-plugin url="https://devlab.by">""")
         val end = patched.lastIndexOf("</idea-plugin>")
         if (end < 0) throw GradleException("no </idea-plugin> in $descriptor")
@@ -240,7 +242,7 @@ val updatePluginsXml by tasks.registering {
             |      <id>librecvs</id>
             |      <version>$pluginVersion</version>
             |      <idea-version since-build="$sinceBuildNumber"/>
-            |      <vendor url="https://devlab.by">Pet Projects DevLab</vendor>
+            |      <vendor email="pet.projects@devlab.by" url="https://devlab.by">Pet Projects DevLab</vendor>
             |      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v$pluginVersion/LibreCVS-$pluginVersion.zip</download-url>
             |      <tags>VCS</tags>
             |      <description>${cdata(descriptionText)}</description>
