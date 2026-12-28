@@ -65,6 +65,7 @@ import org.netbeans.lib.cvsclient.progress.RangeProgressViewer;
 import org.netbeans.lib.cvsclient.util.IIgnoreFileFilter;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -216,6 +217,16 @@ public abstract class CvsCommandOperation extends CvsOperation implements IFileI
   public void execute(final CvsRootProvider root,
                       final CvsExecutionEnvironment executionEnvironment,
                       IConnection connection, IProgressViewer progressViewer) throws CommandException {
+    // LibreCVS upstream-patch: the command reads and writes the working files on disk (CvsVfsUtil.flushPendingWrites).
+    if (shouldMakeChangesOnTheLocalFileSystem()) {
+      try {
+        CvsVfsUtil.flushPendingWrites();
+      }
+      catch (IOException e) {
+        throw new IOCommandException(e);
+      }
+    }
+
     final Command command = createCommand(root, executionEnvironment);
 
     if (command == null) return;

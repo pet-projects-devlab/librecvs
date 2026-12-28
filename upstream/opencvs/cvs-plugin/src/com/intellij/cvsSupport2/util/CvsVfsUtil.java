@@ -15,12 +15,15 @@
  */
 package com.intellij.cvsSupport2.util;
 
+import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
 
 /**
  * author: lesya
@@ -79,6 +82,33 @@ public class CvsVfsUtil {
 
   public static long getTimeStamp(final VirtualFile file) {
     return file.getTimeStamp();
+  }
+
+  /**
+   * LibreCVS upstream-patch: makes the IDE finish writing saved files. Since 2026.2 it writes them to disk in the
+   * background, so code that reads or writes working files past the VFS calls this first; otherwise it sees the old
+   * content, and the IDE's write later overwrites what it wrote.
+   * <p>
+   * {@link VirtualFile#toNioPath()} of any local file writes everything pending, since its caller is about to use the
+   * disk. That is not documented, but it is public API and harmless in 2026.1; the platform's own
+   * {@code ManagingFS.flushPendingUpdates()} is experimental and missing there. DelayedWriteTest fails if it stops working.
+   *
+   * @throws IOException when a saved file could not be written
+   */
+  public static void flushPendingWrites() throws IOException {
+    final Path root = Path.of(PathManager.getHomePath()).toAbsolutePath().getRoot();
+    final VirtualFile file = LocalFileSystem.getInstance().findFileByNioFile(root);
+    if (file == null) throw new IOException("Cannot find " + root + " to finish writing the saved files");
+    try {
+      file.toNioPath();
+    }
+    catch (RuntimeException e) {
+      throw e;
+    }
+    catch (Exception e) {
+      // Kotlin code throws the IOException of a failed write undeclared.
+      throw e instanceof IOException ? (IOException)e : new IOException(e);
+    }
   }
 
   public static boolean isWritable(final VirtualFile virtualFile) {

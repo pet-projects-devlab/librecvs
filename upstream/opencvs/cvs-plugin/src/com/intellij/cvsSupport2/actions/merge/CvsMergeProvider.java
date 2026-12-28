@@ -27,6 +27,8 @@ public class CvsMergeProvider implements MergeProvider {
   @NotNull
   public MergeData loadRevisions(@NotNull VirtualFile file) throws VcsException {
     try {
+      // LibreCVS upstream-patch: the disk must have the saved content.
+      CvsVfsUtil.flushPendingWrites();
       final Entry entry = CvsEntriesManager.getInstance().getEntryFor(file);
       final File cvsFile = CvsVfsUtil.getFileFor(file);
       if (entry != null && entry.isResultOfMerge() && entry.isBinary()) {

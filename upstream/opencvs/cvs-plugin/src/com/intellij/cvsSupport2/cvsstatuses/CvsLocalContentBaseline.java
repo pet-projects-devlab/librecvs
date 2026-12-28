@@ -1,6 +1,7 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package com.intellij.cvsSupport2.cvsstatuses;
 
+import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.CvsBundle;
 import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.diagnostic.Logger;
@@ -101,6 +102,8 @@ public final class CvsLocalContentBaseline {
 
     final BasicFileAttributes attributes;
     try {
+      // LibreCVS upstream-patch: the disk must have the saved content.
+      CvsVfsUtil.flushPendingWrites();
       attributes = Files.readAttributes(path, BasicFileAttributes.class, NO_FOLLOW_LINKS);
     }
     catch (IOException e) {

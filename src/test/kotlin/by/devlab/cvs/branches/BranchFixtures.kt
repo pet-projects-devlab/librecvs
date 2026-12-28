@@ -28,6 +28,8 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.FileTime
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
@@ -71,6 +73,25 @@ object BranchFixtures {
             LocalChanges.wait = wait
             manager.unfreeze()
         }
+    }
+
+    /**
+     * Keeps the IDE from writing saved files to disk in the background until closed: the VFS postpones those writes
+     * (IntelliJ IDEA 2026.2 and later), and only a refresh or another flush runs them earlier. The writer is private to
+     * the platform, hence the reflection.
+     */
+    fun holdFileWrites(): AutoCloseable {
+        fun field(owner: Any, name: String): Any =
+            owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)
+        val writer = field(field(LocalFileSystem.getInstance(), "ioTasksExecutor"), "pendingTasksExecutor") as ExecutorService
+        val held = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        writer.execute {
+            held.countDown()
+            released.await(2, TimeUnit.MINUTES)
+        }
+        assertTrue(held.await(1, TimeUnit.MINUTES), "the background writer is held")
+        return AutoCloseable { released.countDown() }
     }
 
     /** The project's branch state service after a full refresh. */

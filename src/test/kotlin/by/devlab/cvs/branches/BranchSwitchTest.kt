@@ -48,8 +48,6 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -484,7 +482,7 @@ class BranchSwitchTest {
         refreshed(project.get())
         prompts.confirmSwitch = SwitchChoice.SHELVE_AND_SWITCH
 
-        holdFileWrites().use {
+        BranchFixtures.holdFileWrites().use {
             notified { switcher().switch(SwitchTarget.Branch("BR_RELEASE"), listOf(a)) }
         }
 
@@ -1145,25 +1143,6 @@ class BranchSwitchTest {
             ShelveChangesManager.getInstance(project).shelveChanges(changes, name, false)
         }
         return BranchSwitcher(project, prompts, shelf)
-    }
-
-    /**
-     * Keeps the IDE from writing saved files to disk in the background until closed: the VFS postpones those writes
-     * (IntelliJ IDEA 2026.2 and later), and only a refresh or another flush runs them earlier. The writer is private to
-     * the platform, hence the reflection.
-     */
-    private fun holdFileWrites(): AutoCloseable {
-        fun field(owner: Any, name: String): Any =
-            owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)
-        val writer = field(field(LocalFileSystem.getInstance(), "ioTasksExecutor"), "pendingTasksExecutor") as ExecutorService
-        val held = CountDownLatch(1)
-        val released = CountDownLatch(1)
-        writer.execute {
-            held.countDown()
-            released.await(2, TimeUnit.MINUTES)
-        }
-        assertTrue(held.await(1, TimeUnit.MINUTES), "the background writer is held")
-        return AutoCloseable { released.countDown() }
     }
 
     /** The change list manager after it took in the disk state of [root]. */

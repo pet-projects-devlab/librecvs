@@ -17,6 +17,7 @@ package com.intellij.cvsSupport2.checkinProject;
 
 import by.devlab.cvs.errors.CvsErrorNotifier;
 import by.devlab.cvs.errors.CvsErrorPresenter;
+import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.CvsBundle;
 import com.intellij.cvsSupport2.CvsUtil;
 import com.intellij.cvsSupport2.application.CvsEntriesManager;
@@ -145,6 +146,8 @@ public class CvsRollbackEnvironment extends DefaultRollbackEnvironment {
     }
 
     try {
+      // LibreCVS upstream-patch: a saved edit still being written would overwrite the restored file.
+      CvsVfsUtil.flushPendingWrites();
       final boolean makeReadOnly = CvsConfiguration.getInstance(project).MAKE_NEW_FILES_READONLY;
       if (CvsUtil.restoreFileFromCachedContentOrThrow(parent, name, entry.getRevision(), makeReadOnly)) {
         return true;
