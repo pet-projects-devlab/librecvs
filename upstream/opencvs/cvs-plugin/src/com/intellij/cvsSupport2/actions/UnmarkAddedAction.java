@@ -21,6 +21,7 @@ import com.intellij.cvsSupport2.actions.actionVisibility.CvsActionVisibility;
 import com.intellij.cvsSupport2.actions.cvsContext.CvsContextWrapper;
 import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.ProgressManager;
@@ -41,6 +42,12 @@ public class UnmarkAddedAction extends AnAction{
     myVisibility.canBePerformedOnSeveralFiles();
     myVisibility.shouldNotBePerformedOnDirectory();
     myVisibility.addCondition(ActionOnSelectedElement.FILES_ARE_LOCALLY_ADDED);
+  }
+
+  // LibreCVS upstream-patch: updates in the background, the IDE gives the selected files only there.
+  @Override
+  public @NotNull ActionUpdateThread getActionUpdateThread() {
+    return ActionUpdateThread.BGT;
   }
 
   @Override

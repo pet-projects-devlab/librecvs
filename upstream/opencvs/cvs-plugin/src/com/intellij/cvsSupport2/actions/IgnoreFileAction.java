@@ -13,7 +13,9 @@ import com.intellij.cvsSupport2.ui.CvsTabbedWindow;
 import com.intellij.cvsSupport2.ui.Options;
 import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
@@ -42,6 +44,12 @@ public final class IgnoreFileAction extends AnAction implements DumbAware {
     myVisibility.canBePerformedOnSeveralFiles();
     myVisibility.addCondition(ActionOnSelectedElement.FILES_ARENT_UNDER_CVS);
     myVisibility.addCondition(ActionOnSelectedElement.FILES_ARE_NOT_IGNORED);
+  }
+
+  // LibreCVS upstream-patch: updates in the background, the IDE gives the selected files only there.
+  @Override
+  public @NotNull ActionUpdateThread getActionUpdateThread() {
+    return ActionUpdateThread.BGT;
   }
 
   @Override
@@ -122,7 +130,10 @@ public final class IgnoreFileAction extends AnAction implements DumbAware {
         }
 
         private void addCvsIgnoreFilesToCvsAndRefreshPanel() {
-          createAddFilesAction().actionPerformed(createContext(createdCvsIgnoreFiles, context));
+          // LibreCVS upstream-patch: the refresh calls this inside its write action, where the add must not save files or show progress.
+          ApplicationManager.getApplication().invokeLater(
+            () -> createAddFilesAction().actionPerformed(createContext(createdCvsIgnoreFiles, context)),
+            context.getProject().getDisposed());
         }
 
         private AddFileOrDirectoryAction createAddFilesAction() {

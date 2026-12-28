@@ -99,6 +99,12 @@ public class BrowserPanel extends JPanel implements DataProvider, CvsTabbedWindo
       OpenSourceUtil.navigate(navigatableArray);
     }
 
+    // LibreCVS upstream-patch: updates in the background, the IDE gives the selected elements only there.
+    @Override
+    public @NotNull ActionUpdateThread getActionUpdateThread() {
+      return ActionUpdateThread.BGT;
+    }
+
     @Override
     public void update(@NotNull final AnActionEvent e) {
       final Navigatable[] navigatableArray = e.getData(CommonDataKeys.NAVIGATABLE_ARRAY);

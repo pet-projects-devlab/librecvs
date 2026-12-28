@@ -14,6 +14,7 @@ import com.intellij.cvsSupport2.ui.CvsTabbedWindow;
 import com.intellij.history.LocalHistory;
 import com.intellij.history.LocalHistoryAction;
 import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.Presentation;
 import com.intellij.openapi.application.ApplicationManager;
@@ -51,6 +52,12 @@ public abstract class AbstractAction extends AnAction implements DumbAware {
 
   // LibreCVS upstream-patch: the actions take the CVS context instead of the platform's VcsContext (scheduled for removal).
   protected void beforeActionPerformed(CvsContext context) {}
+
+  // LibreCVS upstream-patch: updates in the background, the IDE gives the selected files only there.
+  @Override
+  public @NotNull ActionUpdateThread getActionUpdateThread() {
+    return ActionUpdateThread.BGT;
+  }
 
   @Override
   public void actionPerformed(@NotNull AnActionEvent e) {

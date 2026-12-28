@@ -23,6 +23,7 @@ import com.intellij.cvsSupport2.config.CvsRootConfiguration;
 import com.intellij.cvsSupport2.ui.MigrateRootDialog;
 import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.DumbAware;
@@ -46,6 +47,12 @@ public class MigrateCvsRootAction extends AnAction implements DumbAware {
     super();
     myVisibility.shouldNotBePerformedOnFile();
     myVisibility.addCondition(ActionOnSelectedElement.FILES_ARE_UNDER_CVS);
+  }
+
+  // LibreCVS upstream-patch: updates in the background, the IDE gives the selected files only there.
+  @Override
+  public @NotNull ActionUpdateThread getActionUpdateThread() {
+    return ActionUpdateThread.BGT;
   }
 
   @Override

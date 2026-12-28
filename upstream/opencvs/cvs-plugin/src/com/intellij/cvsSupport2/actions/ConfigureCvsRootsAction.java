@@ -29,6 +29,12 @@ import java.util.List;
  */
 public class ConfigureCvsRootsAction extends CvsGlobalAction {
 
+  // LibreCVS upstream-patch: available whatever is selected, it is needed before the first checkout.
+  @Override
+  public void update(@NotNull AnActionEvent e) {
+    e.getPresentation().setEnabledAndVisible(e.getProject() != null);
+  }
+
   @Override
   public void actionPerformed(@NotNull AnActionEvent e) {
     final CvsApplicationLevelConfiguration configuration = CvsApplicationLevelConfiguration.getInstance();

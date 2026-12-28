@@ -24,6 +24,12 @@ import org.jetbrains.annotations.NotNull;
  */
 public class GlobalSettingsAction extends CvsGlobalAction {
 
+  // LibreCVS upstream-patch: available whatever is selected, it is needed before the first checkout.
+  @Override
+  public void update(@NotNull AnActionEvent e) {
+    e.getPresentation().setEnabledAndVisible(e.getProject() != null);
+  }
+
   @Override
   public void actionPerformed(@NotNull AnActionEvent e) {
     new ConfigureCvsGlobalSettingsDialog(e.getProject()).show();
