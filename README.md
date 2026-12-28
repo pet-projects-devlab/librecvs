@@ -2,8 +2,8 @@
 
 CVS support for IntelliJ IDEA 2026.1 and later: browse repositories, check out and update working copies,
 commit with an optional tag, annotate files, inspect history, and work with branches and tags. The plugin
-talks to CVS servers (`pserver`, `ext`, `ssh`) through Java libraries and never runs a `cvs` executable, so
-local repositories (`:local:` or a bare path as CVSROOT) are rejected.
+talks to CVS servers through Java libraries and never runs a `cvs` executable, so local repositories
+(`:local:` or a bare path as CVSROOT) are rejected. The only supported connection method is `pserver`.
 
 The plugin cannot be installed next to OpenCVS or JetBrains' CVS plugin: they register the same actions.
 
@@ -27,8 +27,8 @@ and choose **Install Plugin from Disk…** in the same gear menu.
 - [Russian (PDF)](https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-ru.pdf)
 
 The same two PDFs are in the repository: [docs/LibreCVS-guide-en.pdf](docs/LibreCVS-guide-en.pdf) and
-[docs/LibreCVS-guide-ru.pdf](docs/LibreCVS-guide-ru.pdf). They start with a comparison of LibreCVS with the other
-CVS clients, then cover installation, settings and usage.
+[docs/LibreCVS-guide-ru.pdf](docs/LibreCVS-guide-ru.pdf). They start with the main features, then cover the
+differences from other CVS clients, installation, settings and the use of the non-standard functions.
 
 ## Where the code comes from
 
