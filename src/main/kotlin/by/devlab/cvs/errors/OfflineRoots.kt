@@ -4,6 +4,7 @@ import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.application.CvsEntriesManager
 import com.intellij.cvsSupport2.connections.CvsEnvironment
 import com.intellij.cvsSupport2.errorHandling.CvsException
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.ProjectLevelVcsManager
@@ -20,6 +21,15 @@ object OfflineRoots {
             .filter { it.isValid && it.isOffline }
             .map { CvsErrorPresenter.rootWithoutPassword(it.cvsRootAsString) }
             .distinct()
+    }
+
+    /** One warning that names the CVS roots of [project] in offline mode, for which a refresh loads nothing; none without them. */
+    @JvmStatic
+    fun warn(project: Project) {
+        val roots = of(project)
+        if (roots.isEmpty()) return
+        val text = (listOf(CvsErrorPresenter.OFFLINE) + roots.map { "Offline CVS root: $it" }).joinToString("\n")
+        CvsErrorNotifier.notify(project, "CVS Root Is Offline", text, type = NotificationType.WARNING)
     }
 
     /**

@@ -1,6 +1,5 @@
 package by.devlab.cvs.errors
 
-import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -21,10 +20,7 @@ class OfflineRefreshListener : AnActionListener {
         // The shortcut of the Repository tab runs a wrapper, which has no id of its own.
         val refresh = if (action is AnActionWrapper) action.delegate else action
         if (ActionManager.getInstance().getId(refresh) !in REFRESH_ACTIONS) return
-        val roots = OfflineRoots.of(project)
-        if (roots.isEmpty()) return
-        val text = (listOf(CvsErrorPresenter.OFFLINE) + roots.map { "Offline CVS root: $it" }).joinToString("\n")
-        CvsErrorNotifier.notify(project, "CVS Root Is Offline", text, type = NotificationType.WARNING)
+        OfflineRoots.warn(project)
     }
 
     private companion object {

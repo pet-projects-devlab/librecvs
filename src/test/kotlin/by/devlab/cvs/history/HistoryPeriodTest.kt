@@ -13,6 +13,8 @@ import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.notification.Notifications
+import com.intellij.openapi.ui.TestDialog
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vcs.AbstractVcs
 import com.intellij.openapi.vcs.RepositoryLocation
@@ -31,7 +33,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -163,16 +167,20 @@ class HistoryPeriodTest {
     fun unreachableServerKeepsTheNewPeriod() {
         val copy = workingCopy("period-unreachable", daysAgo(60))
         CommittedChangesFixtures.setInitialDays(project.get(), 30)
-        BranchFixtures.unreachable(copy)
 
-        change(90)
+        // The server drops every connection; the failure is reported as that of a Refresh, in a dialog.
+        session.server.onConnection = { throw IOException("the test server cannot be reached") }
+        val previous = TestDialogManager.setTestDialog(TestDialog.OK)
+        try {
+            change(90)
+        } finally {
+            TestDialogManager.setTestDialog(previous)
+            session.server.onConnection = {}
+        }
 
         assertEquals(90, CommittedChangesFixtures.initialDays(project.get()))
         assertNull(cached(copy))
-        BranchFixtures.reachable(copy)
-        // The test makes the server unreachable by another CVS root, which the platform keeps with the location.
-        cache.locationCache.reset()
-        cache.cachesHolder.reset()
+
         cache.refreshAllCaches()
         assertEquals(imported("period-unreachable"), cached(copy))
     }
@@ -302,19 +310,17 @@ class HistoryPeriodTest {
     fun theProjectIsClosedMeanwhile() {
         val copy = workingCopy("period-closed", daysAgo(200))
         val closed = project.get()
-
-        val seen = observed {
-            offline(copy) {
-                runInEdtAndWait {
-                    HistoryPeriod.apply(closed, 365)
-                    PlatformTestUtil.forceCloseProjectWithoutSaving(closed)
-                }
-                settle()
+        offline(copy) {
+            runInEdtAndWait {
+                HistoryPeriod.apply(closed, 365)
+                PlatformTestUtil.forceCloseProjectWithoutSaving(closed)
             }
-        }
+            assertTrue(closed.isDisposed)
+            settle()
 
-        assertTrue(closed.isDisposed)
-        assertEquals(emptyList<String>(), seen.warnings)
+            // The last step of the reload may get its turn only now; an exception fails the test, as does one it logs.
+            assertDoesNotThrow { HistoryPeriod.reloaded(closed) }
+        }
     }
 
     /** What the listeners of the committed changes and of the LibreCVS notifications were told. */

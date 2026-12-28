@@ -1,10 +1,20 @@
 package by.devlab.cvs.history;
 
+import by.devlab.cvs.errors.OfflineRoots;
+import com.intellij.cvsSupport2.CvsVcs2;
 import com.intellij.cvsSupport2.changeBrowser.CvsCommittedChangesProvider;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.vcs.ProjectLevelVcsManager;
+import com.intellij.openapi.vcs.RepositoryLocation;
 import com.intellij.openapi.vcs.changes.committed.CommittedChangesCache;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.vcsUtil.VcsUtil;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * The history period of a project: the number of days of commits the Repository tab loads. It is the IDE's own value
@@ -33,8 +43,41 @@ public final class HistoryPeriod {
     return days == DEFAULT_DAYS ? module : module + "@" + days + "d";
   }
 
+  /**
+   * Saves a changed period and loads the CVS history for it in the background, as the Refresh button does. It neither
+   * trims nor deletes the history of the earlier period. An unchanged period, or one that cannot be saved, loads nothing.
+   */
   public static void apply(@NotNull Project project, int days) {
-    write(() -> CommittedChangesCache.getInstance(project).getState().setInitialDays(days));
+    CommittedChangesCache cache = CommittedChangesCache.getInstance(project);
+    if (days == days(project) || !write(() -> cache.getState().setInitialDays(days))) return;
+    if (!ProjectLevelVcsManager.getInstance(project).checkVcsIsActive(CvsVcs2.getKey().getName())) return;
+    cache.refreshAllCachesAsync(true, false);
+    cache.refreshIncomingChangesAsync();
+    // The cache answers after the refreshes above, on the UI thread; the look-up of the CVS roots reads files.
+    cache.hasCachesForAnyRoot(ignored -> ApplicationManager.getApplication().executeOnPooledThread(() -> reloaded(project)));
+  }
+
+  /**
+   * Names the offline roots, for which nothing was loaded, and makes the open views read the caches again: the IDE does
+   * not announce a load without commits, so a view would keep the commits of the earlier period.
+   */
+  static void reloaded(@NotNull Project project) {
+    if (project.isDisposed()) return;
+    OfflineRoots.warn(project);
+    RepositoryLocation location = anyLocation(project);
+    if (location == null) return;
+    ApplicationManager.getApplication().invokeLater(
+      () -> project.getMessageBus().syncPublisher(CommittedChangesCache.COMMITTED_TOPIC).changesLoaded(location, List.of()),
+      project.getDisposed());
+  }
+
+  private static @Nullable RepositoryLocation anyLocation(@NotNull Project project) {
+    CvsVcs2 vcs = CvsVcs2.getInstance(project);
+    for (VirtualFile root : ProjectLevelVcsManager.getInstance(project).getRootsUnderVcs(vcs)) {
+      RepositoryLocation location = vcs.getCommittedChangesProvider().getLocationFor(VcsUtil.getFilePath(root));
+      if (location != null) return location;
+    }
+    return null;
   }
 
   /** Runs {@code access}, a write of the IDE's value; false when an IDE update removed its class or member. */
