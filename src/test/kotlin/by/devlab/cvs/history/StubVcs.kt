@@ -29,6 +29,9 @@ class StubVcs(project: Project) : AbstractVcs(project, NAME) {
 
     private val provider = Provider()
 
+    /** Runs while the history is loaded. */
+    var onLoad: () -> Unit = {}
+
     override fun getDisplayName(): String = NAME
 
     override fun getCommittedChangesProvider(): CommittedChangesProvider<out CommittedChangeList, *> = provider
@@ -38,7 +41,7 @@ class StubVcs(project: Project) : AbstractVcs(project, NAME) {
         override fun getKey(): String = "stub-repository"
     }
 
-    private class Provider : CachingCommittedChangesProvider<CommittedChangeListImpl, ChangeBrowserSettings> {
+    private inner class Provider : CachingCommittedChangesProvider<CommittedChangeListImpl, ChangeBrowserSettings> {
         override fun getFormatVersion(): Int = 1
         override fun getChangelistTitle(): String? = null
         override fun refreshIncomingWithCommitted(): Boolean = true
@@ -52,7 +55,10 @@ class StubVcs(project: Project) : AbstractVcs(project, NAME) {
 
         override fun getCommittedChanges(
             settings: ChangeBrowserSettings, location: RepositoryLocation, maxCount: Int,
-        ): List<CommittedChangeListImpl> = if (settings.STRICTLY_AFTER) emptyList() else listOf(changeset(COMMENT, yesterday()))
+        ): List<CommittedChangeListImpl> {
+            onLoad()
+            return if (settings.STRICTLY_AFTER) emptyList() else listOf(changeset(COMMENT, yesterday()))
+        }
 
         override fun loadCommittedChanges(
             settings: ChangeBrowserSettings, location: RepositoryLocation, maxCount: Int,
