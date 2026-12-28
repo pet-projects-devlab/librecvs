@@ -20,7 +20,7 @@ The plugin is published in a custom plugin repository. Add it once; after that t
 
 The former address `https://devlab.by/plugins/updatePlugins.xml` keeps working; there is no need to replace it.
 
-To install without the repository, download [LibreCVS-1.1.6.zip](https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.6/LibreCVS-1.1.6.zip)
+To install without the repository, download [LibreCVS-1.1.7.zip](https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.7/LibreCVS-1.1.7.zip)
 and choose **Install Plugin from Disk…** in the same gear menu.
 
 ## User guide

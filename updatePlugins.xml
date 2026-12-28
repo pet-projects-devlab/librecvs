@@ -4,10 +4,10 @@
     <idea-plugin url="https://devlab.by">
       <name>LibreCVS</name>
       <id>librecvs</id>
-      <version>1.1.6</version>
+      <version>1.1.7</version>
       <idea-version since-build="261"/>
       <vendor email="pet.projects@devlab.by" url="https://devlab.by">Pet Projects DevLab</vendor>
-      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.6/LibreCVS-1.1.6.zip</download-url>
+      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.7/LibreCVS-1.1.7.zip</download-url>
       <tags>VCS</tags>
       <description><![CDATA[
 <p><b>LibreCVS is truly committed to the Open Source movement and recognizes no sanctions.</b></p>
@@ -21,21 +21,47 @@ It talks to CVS servers through Java libraries and never runs a <code>cvs</code>
   <tr><th>Area</th><th>OpenCVS</th><th>LibreCVS</th></tr>
   <tr><td>IDE versions</td><td>2023.2 – 2026.2</td><td>2026.1 and later, no upper bound</td></tr>
   <tr><td>Branch popup</td><td>—</td><td>One popup with branch actions, the branches common to all CVS roots and a per-root list; search; the current branch is marked</td></tr>
-  <tr><td>Switching branches</td><td>Per working copy</td><td>Switch to a branch or back to the trunk over all CVS roots at once, with a confirmation for uncommitted changes or Shelve and Switch; cancellable</td></tr>
+  <tr><td>Switching branches</td><td>Per working copy</td><td>Switch to a branch or back to HEAD over all CVS roots at once, with a confirmation for uncommitted changes or Shelve and Switch; cancellable</td></tr>
   <tr><td>Creating a branch</td><td>Per working copy</td><td>Over all CVS roots at once; an existing branch name is decided by the user</td></tr>
   <tr><td>Branch indicator</td><td>—</td><td>Current branch in the main toolbar and the status bar, mixed working copies marked; the commit window names the branch</td></tr>
   <tr><td>Merging</td><td>Manual merge of a branch</td><td>Merge into Current over the roots with merge-point tags; an unfinished merge is shown and can be completed or forgotten</td></tr>
   <tr><td>Tagging a committed changeset</td><td>—</td><td>Put on Tag for a commit in the repository history (tags its files in the repository, no working copy needed). Optional: off by default, turned on per project in Settings → Version Control → CVS</td></tr>
-  <tr><td>Updating to a committed changeset</td><td>—</td><td>Update to This Changeset for a commit in the repository history: the whole project or one folder to the trunk as of that commit, time-zone safe; Back to Trunk returns to the latest revisions</td></tr>
-  <tr><td>Merging or undoing a committed changeset</td><td>—</td><td>Merge This Changeset into Current and Undo This Changeset for a trunk or branch commit in the repository history, keyword-safe, nothing committed</td></tr>
+  <tr><td>Updating to a committed changeset</td><td>—</td><td>Update to This Changeset for a commit in the repository history: the whole project or one folder to HEAD as of that commit, time-zone safe; Back to HEAD returns to the latest revisions</td></tr>
+  <tr><td>Merging or undoing a committed changeset</td><td>—</td><td>Merge This Changeset into Current and Undo This Changeset for a HEAD or branch commit in the repository history, keyword-safe, nothing committed</td></tr>
   <tr><td>Tags in the repository history</td><td>—</td><td>Each commit shows the tags of its files and how many carry none; the changed files show their tags, untagged ones in red; Copy File List copies a commit's files and those without the weekly tag. Both optional: off by default, turned on per project in Settings → Version Control → CVS</td></tr>
   <tr><td>Weekly tag</td><td>—</td><td>Commit and tag with the current week: tag <code>Dwwyyyy</code> (ISO 8601 week and year), moved on every commit of the week. Optional: off by default, turned on per project in Settings → Version Control → CVS</td></tr>
-  <tr><td>Local repositories (<code>:local:</code>)</td><td>Runs a <code>cvs</code> executable</td><td>Rejected: no external programs are ever run</td></tr>
+  <tr><td>Local repositories (<code>:local:</code>)</td><td>Runs a <code>cvs</code> executable</td><td>Rejected: a <code>cvs</code> executable is never run. Only the <code>ext</code> connection method starts an external program: the rsh or ssh program set in the CVS root settings, to reach the server</td></tr>
   <tr><td>Cyrillic directory names</td><td>One encoding</td><td>Recognized in UTF-8 and in the encoding set in the CVS settings</td></tr>
   <tr><td>Directory mappings</td><td>Valid only on a working-copy root</td><td>Valid on any directory of a working copy</td></tr>
 </table>
 ]]></description>
       <change-notes><![CDATA[
+<h2>1.1.7</h2>
+<p>Released 2026-12-28.</p>
+<h3>History period in the CVS settings</h3>
+<p>The <b>Repository</b> tab loads the commits of the last 90 days. Until now that number could be changed only in a dialog of the IDE, which opens before the first load of the history. Now it is the field <b>History period</b> in <b>Settings → Version Control → CVS</b>: from 1 to 720 days, 90 by default, set for each project.</p>
+<ul>
+<li><b>A new period is loaded as soon as you apply it</b>, in the background; there is no need to press Refresh.</li>
+<li><b>Each period keeps its own cache</b>, so an earlier period shows its commits again at once.</li>
+<li><b>CVS roots in offline mode are named in a warning</b> and load the new period at their first Refresh after they are online again.</li>
+<li><b>After the update</b>, a project whose number of days was already changed in the IDE's history cache dialog loads its history once more.</li>
+</ul>
+<h3>The main line is called HEAD</h3>
+<p>The branch indicator, the <b>CVS Branches</b> menu, dialogs and notifications now say <b>HEAD</b> instead of trunk, as CVS itself does: <b>Back to HEAD</b>, <b>Merge HEAD into Current</b>. Only the names changed. Merge-point tags in your repository keep their names, for example <code>BR_FIX_MERGED_TRUNK</code>.</p>
+<h3>LibreCVS has moved</h3>
+<p>The source code, the releases and the user guide are now at <code>https://github.com/pet-projects-devlab/librecvs</code>, and the vendor of the plugin is called <b>Pet Projects DevLab</b>. The address to install and update the plugin from, in <b>Settings → Plugins → ⚙ → Manage Plugin Repositories</b>, is:</p>
+<p><code>https://raw.githubusercontent.com/pet-projects-devlab/librecvs/main/updatePlugins.xml</code></p>
+<p>If your list of plugin repositories holds an earlier GitHub address of LibreCVS, replace it with this one. The address on devlab.by keeps working and needs no change.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>The items of the CVS menu are available again.</b> <b>Work Offline</b> was missing from the menu, <b>Add</b>, <b>Ignore</b>, <b>Check Out</b>, <b>Create Branch</b>, <b>Create Tag</b> and <b>Delete Tag</b> were greyed out, and the IDE reported an error in the plugin. The menu follows the selected files again. <b>Global CVS Settings</b> and <b>Configure CVS Roots</b> stay available whatever is selected.</li>
+<li><b>Ignore adds a new <code>.cvsignore</code> file to CVS.</b> When <b>Ignore</b> created the file, the IDE reported an error and the file was not added. Now it is added; the options of <b>Add</b> open first if the IDE is set to show them.</li>
+<li><b>Saved edits that the IDE is still writing to disk are no longer missed.</b> IntelliJ IDEA 2026.2 and later write saved files to disk in the background, and 1.1.6 fixed the effect of that for Shelve and Switch. On a slow disk or a busy computer other CVS commands could still start before a file was written: a commit could send the old text, an edit could come back after Rollback, and after an Update the file could lose the change another user had committed, without a warning. Now every CVS command on a working copy, Rollback, the status check against the local content baseline and the merge window first wait until the IDE has written the files. If such a write fails, the command stops with that error.</li>
+<li><b>No more "The slow operation may freeze UI" error after Merge into Current.</b> After a merge, a switch or an update LibreCVS looked files up on the disk in the UI thread, which could freeze the IDE for a moment, and the IDE could report it as an error in the plugin. This now happens in the background.</li>
+<li><b>Copy File List checks files against the week of their commit.</b> It compared them with the tag of the current week, so files committed and tagged last week were all listed as not tagged. Now each file is checked against the weekly tag of the week its commit was made in, whenever you copy the list. If you select commits of different weeks, each week with untagged files gets its own line <code>Not tagged &lt;tag&gt;:</code>, the oldest week first. A commit that carries only the tag of a later week is listed as not tagged for its own week.</li>
+<li><b>Reports of branch operations have no doubled punctuation</b>, such as <code>.;</code>, where the texts of several CVS roots are joined in one line.</li>
+<li><b>The plugin description no longer says that no external program is ever run.</b> LibreCVS never runs a <code>cvs</code> executable, but the <code>ext</code> connection method starts the rsh or ssh program set in the CVS root settings to reach the server, as it always did.</li>
+</ul>
 <h2>1.1.6</h2>
 <p>Released 2026-12-28.</p>
 <h3>Failed branch operations offer Retry and Show Details</h3>
