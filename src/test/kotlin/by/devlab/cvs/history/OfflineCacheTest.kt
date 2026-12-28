@@ -5,7 +5,6 @@ import by.devlab.cvs.TestData
 import by.devlab.cvs.branches.BranchFixtures
 import com.intellij.cvsSupport2.application.CvsEntriesManager
 import com.intellij.cvsSupport2.changeBrowser.CvsCommittedChangesProvider
-import com.intellij.openapi.components.SimplePersistentStateComponent
 import com.intellij.openapi.vcs.RepositoryLocation
 import com.intellij.openapi.vcs.changes.committed.CommittedChangesCache
 import com.intellij.openapi.vcs.changes.committed.CommittedChangesListener
@@ -19,11 +18,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
-import java.nio.file.Files
 import java.nio.file.Path
-import java.time.LocalDateTime
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -62,14 +57,13 @@ class OfflineCacheTest {
     @Test
     @DisplayName("Online root without commits in the initial period stays empty until the period covers one")
     fun onlineRootWithoutCommitsInTheInitialPeriodStaysEmptyUntilThePeriodCoversOne() {
-        val sixtyDaysAgo = LocalDateTime.now(ZoneOffset.UTC).minusDays(60)
-        workingCopy("quiet", sixtyDaysAgo.format(DateTimeFormatter.ofPattern("yyyy.MM.dd.HH.mm.ss")))
-        setInitialDays(30)
+        workingCopy("quiet", CommittedChangesFixtures.daysAgo(60))
+        CommittedChangesFixtures.setInitialDays(project.get(), 30)
 
         assertEquals(emptyList<String>(), refresh())
         assertEquals(emptyList<String>(), refresh())
 
-        setInitialDays(90)
+        CommittedChangesFixtures.setInitialDays(project.get(), 90)
         assertEquals(setOf("Initial import of quiet", "Initial revision"), refresh().toSet())
     }
 
@@ -79,12 +73,6 @@ class OfflineCacheTest {
         for (missing in listOf(NoClassDefFoundError("state"), NoSuchMethodError("getInitialDays"))) {
             assertEquals(90, CvsCommittedChangesProvider.initialDays { throw missing })
         }
-    }
-
-    /** The state class of the IDE is Kotlin-internal, so the setting of the cache settings dialog is set by reflection. */
-    private fun setInitialDays(days: Int) {
-        val cache: SimplePersistentStateComponent<*> = CommittedChangesCache.getInstance(project.get())
-        cache.state.javaClass.getMethod("setInitialDays", Int::class.java).invoke(cache.state, days)
     }
 
     /** The comments of the changesets one Refresh of all caches loaded. */
@@ -105,17 +93,6 @@ class OfflineCacheTest {
         return loaded.toList()
     }
 
-    /** A working copy of a new module whose import the server dates [importedAt] (RCS format, UTC). */
-    private fun workingCopy(module: String, importedAt: String): Path {
-        val seed = session.newDirectory("$module-seed")
-        TestData.write(seed.resolve("a.txt"), "one\n".toByteArray())
-        session.importModule("alice", seed, module)
-        val history = session.server.repositoryFile("$module/a.txt,v")
-        history.toFile().setWritable(true)
-        val text = Files.readString(history, Charsets.ISO_8859_1)
-        Files.writeString(history, text.replace(Regex("date\\s+[0-9.]+;"), "date\t$importedAt;"), Charsets.ISO_8859_1)
-        val copy = session.checkout("alice", module, session.newDirectory("$module-copy"))
-        session.mapToCvs(project.get(), copy)
-        return copy
-    }
+    private fun workingCopy(module: String, importedAt: String): Path =
+        CommittedChangesFixtures.workingCopy(session, project.get(), module, importedAt)
 }

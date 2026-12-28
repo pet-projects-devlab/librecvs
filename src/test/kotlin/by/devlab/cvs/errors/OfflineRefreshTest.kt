@@ -3,6 +3,7 @@ package by.devlab.cvs.errors
 import by.devlab.cvs.CvsTestSession
 import by.devlab.cvs.TestData
 import by.devlab.cvs.branches.BranchFixtures
+import by.devlab.cvs.history.CommittedChangesFixtures
 import com.intellij.cvsSupport2.application.CvsEntriesManager
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
@@ -29,14 +30,11 @@ import com.intellij.testFramework.junit5.fixture.tempPathFixture
 import com.intellij.testFramework.runInEdtAndWait
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Capability error-reporting, requirement "Refresh of the committed changes names the offline roots", against the
@@ -167,20 +165,7 @@ class OfflineRefreshTest {
         return shown
     }
 
-    /** Waits until the refresh the test queued is over: the cache runs its tasks one after another. */
-    private fun awaitCache() {
-        val cache = CommittedChangesCache.getInstance(project.get())
-        // The first round trip lets a refresh that starts behind a check of the caches queue its tasks.
-        repeat(3) {
-            val done = CountDownLatch(1)
-            cache.hasCachesForAnyRoot { done.countDown() }
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
-            while (!done.await(50, TimeUnit.MILLISECONDS)) {
-                assertTrue(System.nanoTime() < deadline, "the committed changes were not refreshed in time")
-                runInEdtAndWait { PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue() }
-            }
-        }
-    }
+    private fun awaitCache() = CommittedChangesFixtures.awaitCache(project.get())
 
     private fun <T> offline(root: Path, run: () -> T): T {
         val settings = CvsEntriesManager.getInstance().getCvsConnectionSettingsFor(BranchFixtures.virtualFile(root))
