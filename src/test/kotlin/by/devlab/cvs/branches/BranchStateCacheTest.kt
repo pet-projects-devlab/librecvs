@@ -115,7 +115,7 @@ class BranchStateCacheTest {
 
             assertEquals(discoveries + 1, service.discoveries.get())
             assertEquals(0, walked())
-            assertEquals("trunk * +1", checkNotNull(service.indicator(null)).text)
+            assertEquals("HEAD * +1", checkNotNull(service.indicator(null)).text)
         } finally {
             service.onScanDirectory = {}
         }
@@ -137,13 +137,13 @@ class BranchStateCacheTest {
                 service.awaitRefresh()
             }
             assertEquals(0, walked(), "counted while the command runs")
-            assertEquals("trunk", checkNotNull(service.indicator(null)).text)
+            assertEquals("HEAD", checkNotNull(service.indicator(null)).text)
 
             command.end()
             service.awaitRefresh()
 
             assertEquals(1, walked(), "the root (one directory) is counted once after the command")
-            assertEquals("trunk *", checkNotNull(service.indicator(null)).text)
+            assertEquals("HEAD *", checkNotNull(service.indicator(null)).text)
         } finally {
             command.end()
             service.onScanDirectory = {}

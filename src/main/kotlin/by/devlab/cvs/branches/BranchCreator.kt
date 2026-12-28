@@ -116,7 +116,7 @@ class BranchCreator(private val project: Project, private val prompts: BranchPro
                 val unfinished = if (request.switch) MergeService.getInstance(project).unfinished(root) else null
                 if (unfinished != null) {
                     CvsRunner.refresh(project, root)
-                    skipped += name to "$UNFINISHED_MERGE ${unfinished.source}; " +
+                    skipped += name to "$UNFINISHED_MERGE ${MergeService.lineText(unfinished.source)}; " +
                         if (use) "not switched" else "the branch was created, not switched"
                     continue
                 }

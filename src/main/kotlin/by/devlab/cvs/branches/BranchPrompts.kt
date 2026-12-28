@@ -190,7 +190,7 @@ private object DialogPrompts : BranchPrompts {
             project,
             "Branch $branch covers only part of these roots:\n$roots\n\n" +
                 "Switching them removes their other files from the working copy. The files stay in the repository and " +
-                "come back with Back to Trunk.",
+                "come back with Back to HEAD.",
             "Switch to $branch",
             arrayOf("Switch", "Skip These Roots", Messages.getCancelButton()),
             // Switch by default: the user already chose the branch, the question only warns (design decision 23).

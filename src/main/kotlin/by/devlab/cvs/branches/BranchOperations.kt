@@ -19,7 +19,7 @@ import org.jetbrains.annotations.TestOnly
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The one branch operation (switch, Back to Trunk, New Branch…) a project runs at a time (design decision 21): two
+ * The one branch operation (switch, Back to HEAD, New Branch…) a project runs at a time (design decision 21): two
  * `cvs update` runs over one working copy would write `CVS/Entries` and `CVS/Tag` at the same time.
  */
 @Service(Service.Level.PROJECT)

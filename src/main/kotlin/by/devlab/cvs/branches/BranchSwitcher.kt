@@ -81,7 +81,7 @@ sealed interface SwitchTarget {
     }
 
     data object Trunk : SwitchTarget {
-        override val text: String get() = "the trunk"
+        override val text: String get() = "HEAD"
     }
 
     /**
@@ -89,7 +89,7 @@ sealed interface SwitchTarget {
      * that date.
      */
     data class Date(val cutoff: ChangesetCutoff) : SwitchTarget {
-        override val text: String get() = "the trunk as of ${cutoff.localText}"
+        override val text: String get() = "HEAD as of ${cutoff.localText}"
         override val verb: String get() = "Update"
     }
 }
@@ -99,7 +99,7 @@ sealed interface ReportAction {
     /** Opens the merge dialog for the [files] that still have conflicts; [binary] ones are kept while they exist. */
     data class ResolveConflicts(val files: List<Path>, val binary: List<Path> = emptyList()) : ReportAction
 
-    /** Puts the working-copy [roots] back on the trunk the way the branch popup's Back to Trunk does. */
+    /** Puts the working-copy [roots] back on the trunk the way the branch popup's Back to HEAD does. */
     data class BackToTrunk(val roots: List<Path>) : ReportAction
 
     /** Opens the branch popup, where a root's submenu shows its unfinished merge. */
@@ -196,7 +196,7 @@ class BranchSwitcher internal constructor(
             val owner = if (target is SwitchTarget.Date) workingCopyRoot(root) ?: root else root
             val state = BranchState.read(owner)
             // The merged edits must not travel to another branch (cvs-branch-merge decision 15).
-            val unfinished = merges.unfinished(owner)?.let { "$UNFINISHED_MERGE ${it.source}" }
+            val unfinished = merges.unfinished(owner)?.let { "$UNFINISHED_MERGE ${MergeService.lineText(it.source)}" }
             val skip = unfinished ?: when (target) {
                 is SwitchTarget.Branch -> when {
                     lists.list(root)?.branches?.contains(target.name) != true -> "lacks the branch ${target.name}"
@@ -204,7 +204,7 @@ class BranchSwitcher internal constructor(
                     else -> null
                 }
                 SwitchTarget.Trunk ->
-                    if (state == BranchState.TRUNK && states.mixedFiles(root) == 0) "already on the trunk" else null
+                    if (state == BranchState.TRUNK && states.mixedFiles(root) == 0) "already on HEAD" else null
                 // Only the trunk or a date is updated to a date; a root that went to a branch or a tag after the action
                 // was enabled is skipped (changeset-update decisions 4, 6, 12). No branch list or "already on" check.
                 is SwitchTarget.Date -> when (state.kind) {
@@ -222,7 +222,7 @@ class BranchSwitcher internal constructor(
      */
     fun switch(target: SwitchTarget, roots: List<Path>): BranchReport? {
         val planned = plan(target, roots)
-        // A branch on part of a root is confirmed first (design decision 20); Back to Trunk is not affected.
+        // A branch on part of a root is confirmed first (design decision 20); Back to HEAD is not affected.
         // After a cancel during the preparation nothing is asked: the updates end in the cancel report (decision 16).
         val steps = if (target is SwitchTarget.Branch && !isCancelled()) confirmPartial(target.name, planned) ?: return null else planned
         // Uncommitted changes are confirmed before anything changes (design decision 8); without any, nothing is asked.
@@ -289,7 +289,7 @@ class BranchSwitcher internal constructor(
         }
         val title = when (target) {
             is SwitchTarget.Branch -> "Switch to ${target.name}"
-            SwitchTarget.Trunk -> "Back to trunk"
+            SwitchTarget.Trunk -> "Back to HEAD"
             is SwitchTarget.Date -> "Update to ${target.cutoff.localText}"
         }
         val label = if (target is SwitchTarget.Date) "Updated" else "Switched"
@@ -432,7 +432,7 @@ class BranchSwitcher internal constructor(
         BranchStateService.getInstance(project).rootFor(path.toAbsolutePath().normalize().toString())?.path
 
     companion object {
-        /** The report of a root a cancel interrupted during a switch or Back to Trunk (cancellable-branch-operations decision 9). */
+        /** The report of a root a cancel interrupted during a switch or Back to HEAD (cancellable-branch-operations decision 9). */
         const val PARTLY_SWITCHED = "may be partly switched; run the switch again"
 
         /** The report of a root a cancel interrupted during Update to This Changeset (decision 9). */

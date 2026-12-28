@@ -101,6 +101,6 @@ class UpdateToChangesetDialog(project: Project, private val cutoff: ChangesetCut
 
     companion object {
         /** The dialog's text for [cutoff]: in the IDE's time zone, as the branch indicator shows a date. */
-        fun message(cutoff: ChangesetCutoff): String = "Update to the trunk as of ${cutoff.localText}."
+        fun message(cutoff: ChangesetCutoff): String = "Update to HEAD as of ${cutoff.localText}."
     }
 }

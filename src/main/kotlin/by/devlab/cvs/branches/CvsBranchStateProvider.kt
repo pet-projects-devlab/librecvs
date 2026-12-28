@@ -7,7 +7,7 @@ import com.intellij.vcs.branch.BranchStateProvider
 
 /**
  * Names the CVS branch of the root that holds a file, for the commit window (design decision 3): the root's name and
- * its state in the indicator's words (`trunk`, the branch, `<tag> (tag)`, `<date> (date)`). It reads only the cache.
+ * its state in the indicator's words (`HEAD`, the branch, `<tag> (tag)`, `<date> (date)`). It reads only the cache.
  */
 class CvsBranchStateProvider(private val project: Project) : BranchStateProvider {
 

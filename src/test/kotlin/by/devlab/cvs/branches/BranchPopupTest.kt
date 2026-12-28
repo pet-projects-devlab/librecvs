@@ -40,8 +40,8 @@ class BranchPopupTest {
         val session = CvsTestSession()
 
         const val NEW_BRANCH = "New Branch…"
-        const val BACK_TO_TRUNK = "Back to Trunk"
-        const val MERGE_TRUNK = "Merge Trunk into Current"
+        const val BACK_TO_TRUNK = "Back to HEAD"
+        const val MERGE_TRUNK = "Merge HEAD into Current"
         const val SWITCH = "Switch"
         const val MERGE_INTO_CURRENT = "Merge into Current"
         const val DELETE_BRANCH = "Delete Branch…"
@@ -325,6 +325,22 @@ class BranchPopupTest {
         } finally {
             operations.finish()
         }
+    }
+
+    @Test
+    @DisplayName("Unfinished merge of the main line in the popup")
+    fun unfinishedMergeOfTheMainLineInThePopup() {
+        val a = workingCopy(temp.get(), "module-a", "TBR_FIX")
+        mapToCvs(project.get(), a)
+        refreshed(project.get())
+        lists(a to listOf("BR_FIX"))
+        MergeService.getInstance(project.get()).record(
+            a, MergeService.UnfinishedMerge("TRUNK", "BR_FIX", mapOf("one.txt" to "1.1", "added.txt" to "0"), emptyMap()),
+        )
+
+        val model = BranchPopupModel.build(project.get(), opening = true)
+
+        assertFalse(item(model.entries, "merging HEAD: 2 files left").enabled, model.render())
     }
 
     @Test

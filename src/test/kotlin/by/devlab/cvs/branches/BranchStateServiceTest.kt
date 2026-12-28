@@ -76,10 +76,10 @@ class BranchStateServiceTest {
 
         assertEquals("BR_RELEASE +1", indicator.text)
         assertTrue("module-a: BR_RELEASE" in indicator.tooltip.lines(), indicator.tooltip)
-        assertTrue("module-b: trunk" in indicator.tooltip.lines(), indicator.tooltip)
+        assertTrue("module-b: HEAD" in indicator.tooltip.lines(), indicator.tooltip)
 
         runInEdtAndWait { FileEditorManager.getInstance(project.get()).openFile(virtualFile(fileOfB), true) }
-        assertEquals("trunk +1", checkNotNull(service.indicator()).text)
+        assertEquals("HEAD +1", checkNotNull(service.indicator()).text)
 
         runInEdtAndWait { FileEditorManagerEx.getInstanceEx(project.get()).closeAllFiles() }
         assertEquals("BR_RELEASE +1", checkNotNull(service.indicator()).text)

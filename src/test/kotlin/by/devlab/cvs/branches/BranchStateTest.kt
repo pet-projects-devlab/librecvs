@@ -40,7 +40,7 @@ class BranchStateTest {
         val state = BranchState.read(root)
 
         assertEquals(BranchKind.TRUNK, state.kind)
-        assertEquals("trunk", state.text)
+        assertEquals("HEAD", state.text)
     }
 
     @Test
@@ -108,8 +108,8 @@ class BranchStateTest {
 
         val status = RootStatus.of(BranchState.read(root), MixedScan.scan(root))
 
-        assertEquals("trunk *", status.text)
-        assertEquals("On the trunk; 1 file is on another branch; 2 files are on a date", status.tooltip)
+        assertEquals("HEAD *", status.text)
+        assertEquals("On HEAD; 1 file is on another branch; 2 files are on a date", status.tooltip)
 
         // A root on a date: a file on another date is not "on a date" only.
         val onDate = FakeWorkingCopy.tag(workingCopy("wc-date"), "D2026.11.01.12.00.00")
@@ -133,7 +133,7 @@ class BranchStateTest {
 
         val status = RootStatus(BranchState.read(root), MixedScan.count(root))
 
-        assertEquals("trunk *", status.text)
+        assertEquals("HEAD *", status.text)
         assertTrue("1 file is on another branch" in status.tooltip, status.tooltip)
 
         // Decision 18: a file pinned to a revision differs from a branch root.

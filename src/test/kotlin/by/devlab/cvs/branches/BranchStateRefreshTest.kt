@@ -54,7 +54,7 @@ class BranchStateRefreshTest {
         val a = session.checkout("alice", module, session.newDirectory("$module-a"))
         session.mapToCvs(project.get(), a)
         val service = refreshed(project.get())
-        assertEquals("trunk", checkNotNull(service.indicator(null)).text)
+        assertEquals("HEAD", checkNotNull(service.indicator(null)).text)
 
         session.updateWith(project.get(), a, UpdateOptions(branch = "BR_RELEASE"))
         service.awaitRefresh()
@@ -83,7 +83,7 @@ class BranchStateRefreshTest {
         virtualFile(root).refresh(false, true)
         service.awaitRefresh()
 
-        assertEquals("trunk", checkNotNull(service.indicator(null)).text)
+        assertEquals("HEAD", checkNotNull(service.indicator(null)).text)
         assertEquals(entries.toList(), Files.readAllBytes(root.resolve("CVS/Entries")).toList())
         assertEquals(entriesModified, Files.getLastModifiedTime(root.resolve("CVS/Entries")))
     }
@@ -97,7 +97,7 @@ class BranchStateRefreshTest {
         FakeWorkingCopy.fileEntry(root, "a.txt", "TBR_RELEASE")
         mapToCvs(project.get(), root)
         val service = refreshed(project.get())
-        assertEquals("trunk *", checkNotNull(service.indicator(null)).text)
+        assertEquals("HEAD *", checkNotNull(service.indicator(null)).text)
 
         // Another file on the branch arrives through the VFS: the scan starts and is held at its first directory.
         val gate = CountDownLatch(1)
@@ -161,7 +161,7 @@ class BranchStateRefreshTest {
         subdirectory(root, "b")
         mapToCvs(project.get(), root)
         val service = refreshed(project.get())
-        assertEquals("trunk", checkNotNull(service.indicator(null)).text)
+        assertEquals("HEAD", checkNotNull(service.indicator(null)).text)
         val scanned = Collections.synchronizedList(ArrayList<Path>())
         service.onScanDirectory = { scanned.add(it) }
         try {
@@ -169,7 +169,7 @@ class BranchStateRefreshTest {
             virtualFile(root).refresh(false, true)
             service.awaitRefresh()
 
-            assertEquals("trunk *", checkNotNull(service.indicator(null)).text)
+            assertEquals("HEAD *", checkNotNull(service.indicator(null)).text)
             assertEquals(listOf(a.toRealPath()), scanned.map { it.toRealPath() })
         } finally {
             service.onScanDirectory = {}
@@ -186,13 +186,13 @@ class BranchStateRefreshTest {
         subdirectory(root, "b")
         mapToCvs(project.get(), root)
         val service = refreshed(project.get())
-        assertEquals("trunk *", checkNotNull(service.indicator(null)).text)
+        assertEquals("HEAD *", checkNotNull(service.indicator(null)).text)
 
         a.toFile().deleteRecursively()
         virtualFile(root).refresh(false, true)
         service.awaitRefresh()
 
-        assertEquals("trunk", checkNotNull(service.indicator(null)).text)
+        assertEquals("HEAD", checkNotNull(service.indicator(null)).text)
     }
 
     @Test
@@ -203,14 +203,14 @@ class BranchStateRefreshTest {
         val b = subdirectory(root, "b")
         mapToCvs(project.get(), root)
         val service = refreshed(project.get())
-        assertEquals("trunk", checkNotNull(service.indicator(null)).text)
+        assertEquals("HEAD", checkNotNull(service.indicator(null)).text)
 
         // Changed on disk only: the IDE does not see it.
         FakeWorkingCopy.fileEntry(b, "b.txt", "TBR_RELEASE")
         service.refresh()
         service.awaitRefresh()
 
-        assertEquals("trunk *", checkNotNull(service.indicator(null)).text)
+        assertEquals("HEAD *", checkNotNull(service.indicator(null)).text)
     }
 
     @Test

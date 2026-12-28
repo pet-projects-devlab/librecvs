@@ -203,7 +203,7 @@ class MergeBranchesTest {
 
         println(report?.text())
         assertEquals(before, contents(a))
-        assertEquals(listOf(module(a) to "not on the trunk or a branch"), report!!.skipped)
+        assertEquals(listOf(module(a) to "not on HEAD or a branch"), report!!.skipped)
         assertTrue(report.switched.isEmpty())
     }
 

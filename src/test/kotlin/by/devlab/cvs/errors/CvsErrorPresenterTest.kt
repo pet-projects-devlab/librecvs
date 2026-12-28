@@ -156,7 +156,7 @@ class CvsErrorPresenterTest {
             "cvs [update aborted]: no such tag v9" to "Check the name of the tag or branch.",
             "cvs [commit aborted]: /cvs/x: Permission denied" to "Ask the CVS administrator for access to the repository.",
             "cvs commit: sticky tag `v1' for file `Foo.java' is not a branch" to
-                "Switch the file to a branch or the trunk before committing.",
+                "Switch the file to a branch or HEAD before committing.",
         )
         for ((server, sentence) in advice) {
             assertEquals("The CVS server reported: $server $sentence", CvsErrorPresenter.text(VcsException(server)))

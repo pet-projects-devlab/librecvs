@@ -68,7 +68,7 @@ class PutOnTagAction(private val requests: TagRequestSource = DIALOG) : DumbAwar
     }
 
     private fun notify(project: Project, result: TagResult) {
-        val kept = if (result.keptRemoved > 0) "\n${files(result.keptRemoved)} removed on the trunk kept their tags" else ""
+        val kept = if (result.keptRemoved > 0) "\n${files(result.keptRemoved)} removed on HEAD kept their tags" else ""
         val (type, title, content) = when {
             result.error != null ->
                 Triple(NotificationType.ERROR, "Tag ${result.tag} was not set", result.error)

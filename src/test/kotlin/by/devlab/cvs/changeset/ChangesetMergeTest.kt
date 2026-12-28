@@ -73,7 +73,7 @@ class ChangesetMergeTest {
 
         println(report.text())
         assertEquals("one\n", text(a, ONE))
-        assertEquals(listOf("module-a" to ChangesetMerger.NOT_ON_TRUNK_OR_BRANCH), report.skipped)
+        assertEquals(listOf("module-a" to "not on HEAD or a branch"), report.skipped)
         assertEquals("one, changeset\n", text(b, ONE))
         assertEquals(listOf("module-b"), report.switched)
     }

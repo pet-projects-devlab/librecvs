@@ -192,7 +192,7 @@ class UpdateToChangesetTest {
         val report = switcher().switch(SwitchTarget.Date(cutoff(root, "the changeset")), listOf(root))
 
         val date = cutoff(root, "the changeset").localText
-        assertEquals(listOf("update to the trunk as of $date: {${root.fileName}=1}"), prompts.asked)
+        assertEquals(listOf("update to HEAD as of $date: {${root.fileName}=1}"), prompts.asked)
         assertEquals(null, report)
         assertEquals("one, alice's edit\n", text(root, ONE))
         assertEquals("two, later\n", text(root, TWO))
@@ -220,7 +220,7 @@ class UpdateToChangesetTest {
         assertEquals((listOf("line 1, changeset") + lines.dropLast(1) + "line 6, alice's edit").joinToString("\n", postfix = "\n"), text(root, TWO))
         assertEquals("one, alice's edit\n", text(root, ONE))
         assertEquals(outsideTime, Files.getLastModifiedTime(root.resolve(ONE)), "the file outside the folder is never reverted")
-        assertEquals(listOf("Shelved as 'LibreCVS: before update to the trunk as of ${cutoff.localText}': restored"), report!!.notes)
+        assertEquals(listOf("Shelved as 'LibreCVS: before update to HEAD as of ${cutoff.localText}': restored"), report!!.notes)
     }
 
     @Test
@@ -244,7 +244,7 @@ class UpdateToChangesetTest {
 
     // Design decision 17: a folder is checked by its root's unfinished merge.
     @Test
-    @DisplayName("Folder of a root with an unfinished merge is skipped; Failed update offers no Back to Trunk")
+    @DisplayName("Folder of a root with an unfinished merge is skipped; Failed update offers no Back to HEAD")
     fun folderOfARootWithAnUnfinishedMergeIsSkipped() {
         val root = root("merge-folder")
         edit(root, TWO, "two, changeset\n", "the changeset")
@@ -265,7 +265,7 @@ class UpdateToChangesetTest {
     }
 
     @Test
-    @DisplayName("One notification reports the update; Update report offers Back to Trunk")
+    @DisplayName("One notification reports the update; Update report offers Back to HEAD")
     fun oneNotificationReportsTheUpdate() {
         val a = root("report-a")
         val b = root("report-b")
@@ -281,7 +281,7 @@ class UpdateToChangesetTest {
         assertEquals("Update to ${cutoff.localText}", notification.title)
         assertTrue(notification.content.contains("Updated: ${a.fileName}, ${b.fileName}"), notification.content)
         assertEquals(listOf<ReportAction>(ReportAction.BackToTrunk(listOf(a, b))), report.actions)
-        assertEquals(listOf("Back to Trunk"), notification.actions.map { it.templateText })
+        assertEquals(listOf("Back to HEAD"), notification.actions.map { it.templateText })
     }
 
     @Test
@@ -296,7 +296,7 @@ class UpdateToChangesetTest {
         BranchFixtures.unreachable(a)
         val (_, failed) = BranchFixtures.notified(project.get()) { switcher().switch(SwitchTarget.Date(cutoff), listOf(a, b)) }
         // The actions a report had before come first.
-        assertEquals(listOf("Back to Trunk", "Retry", "Show Details"), BranchFixtures.actions(failed))
+        assertEquals(listOf("Back to HEAD", "Retry", "Show Details"), BranchFixtures.actions(failed))
         BranchFixtures.reachable(a)
 
         BranchFixtures.retried(project.get(), failed)
@@ -306,7 +306,7 @@ class UpdateToChangesetTest {
     }
 
     @Test
-    @DisplayName("Back to Trunk brings the updated roots back")
+    @DisplayName("Back to HEAD brings the updated roots back")
     fun backToTrunkBringsTheUpdatedRootsBack() {
         val a = root("back-a")
         val b = root("back-b")
@@ -318,7 +318,7 @@ class UpdateToChangesetTest {
         val (_, update) = BranchFixtures.notified(project.get()) { switcher().switch(SwitchTarget.Date(cutoff), listOf(a, b)) }
         assertEquals("one, changeset\n", text(a, ONE))
 
-        val (_, back) = BranchFixtures.notified(project.get()) { BranchFixtures.click(update, "Back to Trunk") }
+        val (_, back) = BranchFixtures.notified(project.get()) { BranchFixtures.click(update, "Back to HEAD") }
 
         val shown = "${back.title}\n${back.content}"
         println(shown)
@@ -331,7 +331,7 @@ class UpdateToChangesetTest {
     }
 
     @Test
-    @DisplayName("Back to Trunk after a folder update")
+    @DisplayName("Back to HEAD after a folder update")
     fun backToTrunkAfterAFolderUpdate() {
         val root = root("back-folder")
         edit(root, TWO, "two, changeset\n", "the changeset")
@@ -345,7 +345,7 @@ class UpdateToChangesetTest {
         assertEquals(BranchKind.DATE, BranchState.read(root.resolve("dir")).kind)
         assertEquals(listOf<ReportAction>(ReportAction.BackToTrunk(listOf(root))), report!!.actions)
 
-        BranchFixtures.notified(project.get()) { BranchFixtures.click(update, "Back to Trunk") }
+        BranchFixtures.notified(project.get()) { BranchFixtures.click(update, "Back to HEAD") }
 
         assertEquals(BranchState.TRUNK, BranchState.read(root))
         assertEquals(BranchState.TRUNK, BranchState.read(root.resolve("dir")), "no sticky date is left on the folder")

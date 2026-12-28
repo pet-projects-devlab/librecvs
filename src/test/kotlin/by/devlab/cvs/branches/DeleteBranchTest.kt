@@ -81,7 +81,7 @@ class DeleteBranchTest {
     }
 
     @Test
-    @DisplayName("Root with an unfinished merge of the branch is skipped")
+    @DisplayName("Root with an unfinished merge of the branch is skipped; Unfinished merge names HEAD")
     fun rootWithAnUnfinishedMergeOfTheBranchIsSkipped() {
         val (a, _) = roots("unfinished", listOf("BR_FIX"))
         MergeService.getInstance(project.get()).record(
@@ -93,7 +93,7 @@ class DeleteBranchTest {
         println(report?.text())
         assertEquals(emptyList<String>(), prompts.asked)
         assertNotNull(tag(a, ONE, "BR_FIX"))
-        assertEquals(listOf(name(a) to "unfinished merge of BR_FIX into TRUNK"), report!!.skipped)
+        assertEquals(listOf(name(a) to "unfinished merge of BR_FIX into HEAD"), report!!.skipped)
     }
 
     // Decision 15: the other checkout of the module is on the branch, so the module must keep it.

@@ -226,7 +226,7 @@ internal object CvsRunner {
                 )
                 // Expires its report, so that the same report cannot start it twice (notification-actions decision 8).
                 is ReportAction.BackToTrunk -> notification.addAction(
-                    NotificationAction.createSimpleExpiring("Back to Trunk") {
+                    NotificationAction.createSimpleExpiring("Back to HEAD") {
                         BranchSwitcher(project).start(SwitchTarget.Trunk, action.roots)
                     },
                 )

@@ -31,7 +31,7 @@ class UpdateToChangesetDialogTest {
             TimeZone.setDefault(previous)
         }
 
-        assertEquals("Update to the trunk as of 2026-11-01 21:00:00.", message)
+        assertEquals("Update to HEAD as of 2026-11-01 21:00:00.", message)
     }
 
     @Test

@@ -292,7 +292,7 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
     }
 
     companion object {
-        const val NOT_ON_TRUNK_OR_BRANCH = "not on the trunk or a branch"
+        const val NOT_ON_TRUNK_OR_BRANCH = "not on HEAD or a branch"
         const val NO_FILES = "has none of the changeset's files"
         const val NO_FOLDER = "its folder is not in the working copy"
         const val ALREADY_CONTAINS = "already contains the changeset"

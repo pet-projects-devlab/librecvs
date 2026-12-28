@@ -22,10 +22,10 @@ enum class BranchKind { TRUNK, BRANCH, TAG, DATE }
  */
 data class BranchState(val kind: BranchKind, val name: String, val utc: String? = null) {
 
-    /** The indicator's text: `trunk`, the branch name, `<tag> (tag)` or `<date> (date)`. */
+    /** The indicator's text: `HEAD`, the branch name, `<tag> (tag)` or `<date> (date)`. */
     val text: String
         get() = when (kind) {
-            BranchKind.TRUNK -> "trunk"
+            BranchKind.TRUNK -> "HEAD"
             BranchKind.BRANCH -> name
             BranchKind.TAG -> "$name (tag)"
             BranchKind.DATE -> "$name (date)"
@@ -34,7 +34,7 @@ data class BranchState(val kind: BranchKind, val name: String, val utc: String? 
     /** The tooltip line for this state; on a tag or a date it says that a commit is not possible there. */
     val tooltip: String
         get() = when (kind) {
-            BranchKind.TRUNK -> "On the trunk"
+            BranchKind.TRUNK -> "On HEAD"
             BranchKind.BRANCH -> "On branch $name"
             BranchKind.TAG -> "On tag $name: a commit is not possible on a tag"
             BranchKind.DATE -> "On date $name${utc?.let { " ($it UTC)" }.orEmpty()}: a commit is not possible on a date"

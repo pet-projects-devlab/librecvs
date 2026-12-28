@@ -167,7 +167,8 @@ class BranchDeleter(private val project: Project, private val prompts: BranchPro
         return when {
             BranchState.read(root) == BranchState(BranchKind.BRANCH, branch) -> "on $branch"
             BranchStateService.getInstance(project).mixedFiles(root) > 0 -> "has files on another branch"
-            merge != null && (merge.source == branch || merge.target == branch) -> "$UNFINISHED_MERGE ${merge.source} into ${merge.target}"
+            merge != null && (merge.source == branch || merge.target == branch) ->
+                "$UNFINISHED_MERGE ${MergeService.lineText(merge.source)} into ${MergeService.lineText(merge.target)}"
             else -> null
         }
     }

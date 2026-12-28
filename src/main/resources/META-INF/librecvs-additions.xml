@@ -23,14 +23,14 @@
 
   <actions>
     <action id="LibreCVS.PutOnTag" class="by.devlab.cvs.tagging.PutOnTagAction" text="Put on Tag..."
-            description="Put a CVS tag on the latest trunk revisions of the files of the selected commit"
+            description="Put a CVS tag on the latest HEAD revisions of the files of the selected commit"
             icon="AllIcons.Nodes.Tag">
       <add-to-group group-id="CommittedChangesToolbar" anchor="last"/>
       <add-to-group group-id="ChangesViewPopupMenu" anchor="last"/>
     </action>
     <action id="LibreCVS.UpdateToChangeset" class="by.devlab.cvs.update.UpdateToChangesetAction"
             text="Update to This Changeset..."
-            description="Update the working copy, or one folder, to the trunk as of the selected commit"
+            description="Update the working copy, or one folder, to HEAD as of the selected commit"
             icon="AllIcons.Actions.CheckOut">
       <add-to-group group-id="CommittedChangesToolbar" anchor="after" relative-to-action="LibreCVS.PutOnTag"/>
       <add-to-group group-id="ChangesViewPopupMenu" anchor="after" relative-to-action="LibreCVS.PutOnTag"/>

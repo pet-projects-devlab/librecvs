@@ -74,8 +74,8 @@ class BranchPopupModel(val entries: List<Entry>, val loading: List<Path>) {
 
     companion object {
         const val NEW_BRANCH = "New Branch…"
-        const val BACK_TO_TRUNK = "Back to Trunk"
-        const val MERGE_TRUNK = "Merge Trunk into Current"
+        const val BACK_TO_TRUNK = "Back to HEAD"
+        const val MERGE_TRUNK = "Merge HEAD into Current"
         const val SWITCH = "Switch"
         const val MERGE_INTO_CURRENT = "Merge into Current"
         const val DELETE_BRANCH = "Delete Branch…"
@@ -140,7 +140,7 @@ class BranchPopupModel(val entries: List<Entry>, val loading: List<Path>) {
         }
 
         /**
-         * New Branch…, Back to Trunk, Merge Trunk into Current and [branches] acting on [roots], each branch a submenu
+         * New Branch…, Back to HEAD, Merge HEAD into Current and [branches] acting on [roots], each branch a submenu
          * with Switch, Merge into Current and Delete Branch… (cvs-branch-merge decision 10, cvs-branch-delete decision 7).
          * A branch every root is on, with no file on another branch, is current: its Switch chooses nothing and it offers
          * no merge and no deletion (design decisions 6, 19). When
@@ -177,7 +177,7 @@ class BranchPopupModel(val entries: List<Entry>, val loading: List<Path>) {
          */
         private fun mergeEntries(merges: MergeService, root: Path, busy: Boolean): List<Entry> {
             val merge = merges.unfinished(root) ?: return emptyList()
-            val source = if (merge.source == MergeService.TRUNK) "the trunk" else merge.source
+            val source = MergeService.lineText(merge.source)
             val left = merge.files.size
             return listOf(
                 Item("merging $source: $left ${if (left == 1) "file" else "files"} left", null, enabled = false),

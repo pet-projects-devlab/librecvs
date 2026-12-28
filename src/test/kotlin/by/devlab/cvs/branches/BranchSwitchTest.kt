@@ -54,7 +54,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Capability cvs-branch-popup, requirements "Switching and going back to the trunk over the roots" and "One report per
+ * Capability cvs-branch-popup, requirements "Switching and going back to HEAD over the roots" and "One report per
  * action" (design decisions 7, 9, 14, 19): [BranchSwitcher] over two modules checked out from the throwaway server.
  */
 @TestApplication
@@ -95,7 +95,7 @@ class BranchSwitchTest {
     }
 
     @Test
-    @DisplayName("Switch one root; Back to trunk")
+    @DisplayName("Switch one root; Back to HEAD")
     fun switchOneRootAndBackToTrunk() {
         val (a, b) = roots("one", branches = listOf("BR_FIX", "BR_RELEASE"))
 
@@ -105,16 +105,16 @@ class BranchSwitchTest {
         assertSticky(b, "", "Switch one root")
 
         switcher().switch(SwitchTarget.Branch("BR_RELEASE"), listOf(a))
-        assertSticky(a, "BR_RELEASE", "Back to trunk")
-        assertSticky(b, "", "Back to trunk")
+        assertSticky(a, "BR_RELEASE", "Back to HEAD")
+        assertSticky(b, "", "Back to HEAD")
 
         val report = switcher().switch(SwitchTarget.Trunk, listOf(a, b))
 
         println(report?.text())
-        assertSticky(a, "", "Back to trunk")
-        assertSticky(b, "", "Back to trunk")
-        assertEquals(listOf(a.fileName.toString()), report!!.switched, "[Back to trunk] switched roots")
-        assertEquals(listOf(b.fileName.toString() to "already on the trunk"), report.skipped, "[Back to trunk] skipped roots")
+        assertSticky(a, "", "Back to HEAD")
+        assertSticky(b, "", "Back to HEAD")
+        assertEquals(listOf(a.fileName.toString()), report!!.switched, "[Back to HEAD] switched roots")
+        assertEquals(listOf(b.fileName.toString() to "already on HEAD"), report.skipped, "[Back to HEAD] skipped roots")
     }
 
     // Review focus: a root that lacks the branch keeps its files.
@@ -501,7 +501,7 @@ class BranchSwitchTest {
     }
 
     @Test
-    @DisplayName("Edits come back after Back to Trunk")
+    @DisplayName("Edits come back after Back to HEAD")
     fun editsComeBackAfterBackToTrunk() {
         val (a, _) = roots("shelve-trunk", branches = listOf("BR_RELEASE"), header = true)
         session.updateWith(project.get(), a, UpdateOptions(branch = "BR_RELEASE"))
@@ -518,7 +518,7 @@ class BranchSwitchTest {
         val lines = TestData.text(a.resolve(HEADER), Charsets.UTF_8).lines()
         assertTrue(lines[0].contains(" 1.2 ") && session.revision(a.resolve(HEADER)) == "1.2", "the header names the trunk revision: ${lines[0]}")
         assertEquals(header("line 2 on the trunk", "line 8, alice's edit").lines().drop(1), lines.drop(1))
-        assertTrue(text.contains("Shelved as 'LibreCVS: before switch to the trunk': restored"), text)
+        assertTrue(text.contains("Shelved as 'LibreCVS: before switch to HEAD': restored"), text)
         assertEquals(emptyList<String>(), report!!.conflicts)
     }
 

@@ -46,7 +46,7 @@ object CvsErrorPresenter {
         "Up-to-date check failed" to "Update the file and commit again.",
         "no such tag" to "Check the name of the tag or branch.",
         "Permission denied" to "Ask the CVS administrator for access to the repository.",
-        "is not a branch" to "Switch the file to a branch or the trunk before committing.",
+        "is not a branch" to "Switch the file to a branch or HEAD before committing.",
     )
 
     fun classify(error: Throwable): Kind = classified(chain(error), error).first

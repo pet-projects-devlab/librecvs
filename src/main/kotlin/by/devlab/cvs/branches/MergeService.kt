@@ -158,12 +158,12 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
     internal fun moveMergePoint(root: Path): BranchReport? {
         val merge = unfinished(root) ?: return null
         val name = BranchSwitcher.rootName(root)
-        val title = "Merge of ${merge.source} into ${merge.target}"
+        val title = "Merge of ${lineText(merge.source)} into ${lineText(merge.target)}"
         var fromCvs = false
         val error = try {
             val now = if (onTarget(root, merge)) CvsTags.revisions(project, root, setOf(merge.mergingTag))[merge.mergingTag].orEmpty() else null
             when {
-                now == null -> CvsRunner.Failure("the root is no longer on ${targetText(merge.target)}; ${merge.mergedTag} was not moved", null)
+                now == null -> CvsRunner.Failure("the root is no longer on ${lineText(merge.target)}; ${merge.mergedTag} was not moved", null)
                 // Only the files recorded before the merge are compared: a merge may bring files the first log could
                 // not see (a new directory), which carry the snapshot afterwards.
                 merge.snapshot.any { (path, revision) -> now[path] != revision } -> CvsRunner.Failure(
@@ -208,8 +208,6 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
         return if (merge.target == TRUNK) state == BranchState.TRUNK else state == BranchState(BranchKind.BRANCH, merge.target)
     }
 
-    private fun targetText(target: String): String = if (target == TRUNK) "the trunk" else target
-
     /**
      * Re-checks the unfinished merges once the change list has taken in what is pending (decision 9), in the
      * background; for callers on the UI thread such as the popup, which must not act on a stale change list.
@@ -247,7 +245,7 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
             return
         }
         val skipped = listOf(BranchSwitcher.rootName(root) to "this merge is no longer unfinished; nothing was changed")
-        CvsRunner.notify(project, BranchReport("Merge of ${merge.source} into ${merge.target}", emptyList(), skipped, emptyList(), emptyList()))
+        CvsRunner.notify(project, BranchReport("Merge of ${lineText(merge.source)} into ${lineText(merge.target)}", emptyList(), skipped, emptyList(), emptyList()))
     }
 
     /** Forget Merge: forgets [root]'s unfinished merge without moving its merge point and reports it (decision 8). */
@@ -256,7 +254,7 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
         stuck.remove(key(root))
         drop(root)
         val report = BranchReport(
-            "Merge of ${merge.source} into ${merge.target}", listOf(BranchSwitcher.rootName(root)), emptyList(), emptyList(),
+            "Merge of ${lineText(merge.source)} into ${lineText(merge.target)}", listOf(BranchSwitcher.rootName(root)), emptyList(), emptyList(),
             emptyList(), switchedLabel = "Forgotten, ${merge.mergedTag} not moved",
         )
         CvsRunner.notify(project, report)
@@ -353,6 +351,9 @@ class MergeService(private val project: Project) : PersistentStateComponent<Merg
     companion object {
         /** The trunk's name in merge-point tags (decision 4). */
         const val TRUNK = "TRUNK"
+
+        /** [line], a stored merge source or target, as the UI names it: `HEAD` for `TRUNK`, else the branch name. */
+        fun lineText(line: String): String = if (line == TRUNK) "HEAD" else line
 
         @Topic.ProjectLevel
         val TOPIC: Topic<MergeListener> = Topic(MergeListener::class.java, Topic.BroadcastDirection.NONE)
