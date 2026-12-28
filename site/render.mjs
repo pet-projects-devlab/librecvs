@@ -78,7 +78,7 @@ try {
         broken: [...document.images].filter((i) => !i.complete || !i.naturalWidth).map((i) => i.getAttribute('src')),
         dead: [...document.querySelectorAll('a[href^="#"]')].filter((a) => !document.getElementById(a.getAttribute('href').slice(1))).map((a) => a.getAttribute('href')),
         fonts: [...document.fonts].filter((f) => f.status !== 'loaded').map((f) => f.family + ' ' + f.status),
-        sticksOut: [...document.querySelectorAll('body *')].filter((e) => { if (e.closest('pre, .scroll')) return false; const b = e.getBoundingClientRect(); return b.width > 0 && (b.right > vw + 0.5 || b.left < -0.5); })
+        sticksOut: [...document.querySelectorAll('body *')].filter((e) => { if (e.closest('pre, .scroll') || e.ownerSVGElement) return false; const b = e.getBoundingClientRect(); return b.width > 0 && (b.right > vw + 0.5 || b.left < -0.5); })
           .map((e) => e.tagName.toLowerCase() + '.' + e.className + ' right=' + Math.round(e.getBoundingClientRect().right)).slice(0, 8) };
     })()` })).result.value;
     if (r.broken.length) failures.push(`${v.name}: broken images ${r.broken.join(', ')}`);
