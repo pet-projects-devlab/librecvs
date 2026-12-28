@@ -15,6 +15,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 
 /**
  * The history period of a project: the number of days of commits the Repository tab loads. It is the IDE's own value
@@ -78,6 +80,10 @@ public final class HistoryPeriod {
       if (location != null) return location;
     }
     return null;
+  }
+
+  static boolean isAvailable(@NotNull IntSupplier read, @NotNull IntConsumer write) {
+    return true;
   }
 
   /** Runs {@code access}, a write of the IDE's value; false when an IDE update removed its class or member. */
