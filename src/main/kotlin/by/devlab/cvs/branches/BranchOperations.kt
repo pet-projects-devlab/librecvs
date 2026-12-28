@@ -2,6 +2,7 @@ package by.devlab.cvs.branches
 
 import by.devlab.cvs.errors.CvsErrorNotifier
 import by.devlab.cvs.errors.CvsErrorPresenter
+import by.devlab.cvs.errors.JoinedTexts
 import com.intellij.cvsSupport2.cvsExecution.CvsOperationActivity
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -87,7 +88,7 @@ class BranchOperations(private val project: Project) {
                         // No Retry: the state of the roots is unknown.
                         CvsErrorNotifier.notification(
                             "",
-                            "$title failed: ${e.message ?: e.javaClass.simpleName}. " +
+                            "$title failed: ${JoinedTexts.withoutPeriod(e.message ?: e.javaClass.simpleName)}. " +
                                 "Roots handled before the failure may already be changed.",
                             CvsErrorPresenter.details(e),
                         ).notify(project)

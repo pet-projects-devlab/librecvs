@@ -13,6 +13,7 @@ import by.devlab.cvs.branches.MixedScan
 import by.devlab.cvs.branches.isCancelled
 import by.devlab.cvs.changeset.ChangesetJoins.Direction
 import by.devlab.cvs.changeset.ChangesetJoins.Join
+import by.devlab.cvs.errors.JoinedTexts
 import com.intellij.cvsSupport2.CvsUtil
 import com.intellij.cvsSupport2.changeBrowser.CvsChangeList
 import com.intellij.cvsSupport2.config.CvsConfiguration
@@ -241,7 +242,7 @@ class ChangesetMerger(private val project: Project, private val prompts: BranchP
             // A root counts as merged only when one of its files changed: by the join, or by coming to its head.
             if (changed || toHead) applied = true
             if (!changed) {
-                val message = messages.joinToString("; ").ifEmpty { ALREADY_CONTAINS }
+                val message = JoinedTexts.join(messages).ifEmpty { ALREADY_CONTAINS }
                 // `update -kk` re-fetched the file with compressed keywords: fetch it again with its own option.
                 val problem = if (normalized(step.file) !in modified && after != null && Files.isRegularFile(step.file)) {
                     KeywordOptions.reexpand(project, listOf(step.file))[step.file]

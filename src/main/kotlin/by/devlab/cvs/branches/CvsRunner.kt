@@ -2,6 +2,7 @@ package by.devlab.cvs.branches
 
 import by.devlab.cvs.errors.CvsErrorNotifier
 import by.devlab.cvs.errors.CvsErrorPresenter
+import by.devlab.cvs.errors.JoinedTexts
 import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.cvsExecution.CvsOperationExecutor
 import com.intellij.cvsSupport2.cvsExecution.CvsOperationExecutorCallback
@@ -105,7 +106,7 @@ internal object CvsRunner {
             return if (started.get() == 0 && executor.result.errors.isEmpty()) Failure(CvsErrorPresenter.OFFLINE, null) else null
         }
         return Failure(
-            errors.joinToString("; ") { error -> error.message?.takeIf { it.isNotBlank() } ?: error.toString() },
+            JoinedTexts.join(errors.map { error -> error.message?.takeIf { it.isNotBlank() } ?: error.toString() }),
             errors.filter { offlineDetails || CvsErrorPresenter.originalText(it) != CvsErrorPresenter.OFFLINE }
                 .takeIf { it.isNotEmpty() }?.joinToString("\n\n") { CvsErrorPresenter.details(it) },
         )

@@ -23,7 +23,7 @@ class BranchOperationsTest {
     private val project = projectFixture(openAfterCreation = true)
 
     @Test
-    @DisplayName("Unexpected failure reported")
+    @DisplayName("Unexpected failure reported; Sentence after an unexpected failure")
     fun unexpectedFailureReported() {
         val operations = BranchOperations.getInstance(project.get())
 
@@ -41,6 +41,12 @@ class BranchOperationsTest {
         assertEquals(listOf("Show Details"), BranchFixtures.actions(notification))
         val details = BranchFixtures.details(notification)
         assertTrue("IllegalStateException: disk gone" in details, details)
+        awaitIdle(operations)
+        // An error text with a period of its own reads the same.
+        val (_, withPeriod) = BranchFixtures.notified(project.get()) {
+            operations.queue("Switching to BR_RELEASE") { throw IllegalStateException("disk gone.") }
+        }
+        assertEquals(notification.content, withPeriod.content, "Sentence after an unexpected failure")
         awaitIdle(operations)
         val next = CompletableFuture<Unit>()
         assertTrue(operations.queueIfIdle("Next") { next.complete(Unit) }, "a new branch operation can start")

@@ -1,5 +1,6 @@
 package by.devlab.cvs.branches
 
+import by.devlab.cvs.errors.JoinedTexts
 import com.intellij.cvsSupport2.actions.update.UpdateByBranchUpdateSettings
 import com.intellij.cvsSupport2.actions.update.UpdateSettings
 import com.intellij.cvsSupport2.config.CvsConfiguration
@@ -148,11 +149,11 @@ data class BranchReport(
     fun text(): String = buildList {
         if (switched.isNotEmpty()) add("$switchedLabel: ${switched.joinToString(", ")}")
         addAll(notes)
-        if (cancelled.isNotEmpty()) add("Cancelled: ${cancelled.joinToString("; ") { (root, text) -> "$root: $text" }}")
-        if (skipped.isNotEmpty()) add("Skipped: ${skipped.joinToString("; ") { (root, reason) -> "$root: $reason" }}")
+        if (cancelled.isNotEmpty()) add("Cancelled: ${JoinedTexts.join(cancelled.map { (root, text) -> "$root: $text" })}")
+        if (skipped.isNotEmpty()) add("Skipped: ${JoinedTexts.join(skipped.map { (root, reason) -> "$root: $reason" })}")
         if (conflicts.isNotEmpty()) add("Conflicts: ${conflicts.joinToString(", ")}")
         if (replaced.isNotEmpty()) add("$REPLACED: ${replaced.joinToString(", ")}")
-        if (failed.isNotEmpty()) add("Failed: ${failed.joinToString("; ") { (root, error) -> "$root: $error" }}")
+        if (failed.isNotEmpty()) add("Failed: ${JoinedTexts.join(failed.map { (root, error) -> "$root: $error" })}")
     }.joinToString("\n")
 
     companion object {
