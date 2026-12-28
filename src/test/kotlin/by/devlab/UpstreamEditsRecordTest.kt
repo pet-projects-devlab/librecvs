@@ -9,8 +9,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The record of upstream edits (README "Upstream edits"): every file that differs from the last squashed OpenCVS
- * import carries the `LibreCVS upstream-patch` marker (GUI Designer `.form` files excepted) and is named in the table,
- * so that an OpenCVS update knows what each edited file changes and why.
+ * import carries the `LibreCVS upstream-patch` marker (GUI Designer `.form` files excepted), so that an OpenCVS
+ * update finds each edit and its reason in the file.
  */
 class UpstreamEditsRecordTest {
 
@@ -20,22 +20,9 @@ class UpstreamEditsRecordTest {
         val problems = recordProblems(
             listOf("a/Marked.java", "a/Plain.java", "a/Panel.form"),
             mapOf("a/Marked.java" to "// $MARKER: why", "a/Plain.java" to "class Plain", "a/Panel.form" to "<form/>")::getValue,
-            "| x | `a/Marked.java`, `a/Plain.java`, `a/Panel.java` and `.form` | why |",
         )
 
         assertEquals(listOf("a/Plain.java: no '$MARKER' marker"), problems)
-    }
-
-    @Test
-    @DisplayName("edited file missing from the README fails the check")
-    fun editedFileMissingFromTheReadmeFailsTheCheck() {
-        val problems = recordProblems(
-            listOf("a/CvsHandler.java", "a/Listed.java"),
-            { "// $MARKER" },
-            "| x | `a/CommandCvsHandler.java`, `.../Listed.java` | why |",
-        )
-
-        assertEquals(listOf("a/CvsHandler.java: not named in the README \"Upstream edits\" table"), problems)
     }
 
     @Test
@@ -49,9 +36,8 @@ class UpstreamEditsRecordTest {
             throw AssertionError("no \"Squashed 'upstream/opencvs/'\" commit in the history")
         }
         val files = git(root, "diff", "--name-only", base, "HEAD:upstream/opencvs")!!.lines().filter { it.isNotBlank() }
-        val table = upstreamEditsTable(File(root, "README.md").readText())
 
-        val problems = recordProblems(files, { File(root, "upstream/opencvs/$it").readText() }, table)
+        val problems = recordProblems(files) { File(root, "upstream/opencvs/$it").readText() }
 
         assertEquals("", problems.joinToString("\n"), "${problems.size} of ${files.size} edited upstream files")
     }
@@ -59,29 +45,9 @@ class UpstreamEditsRecordTest {
     companion object {
         const val MARKER = "LibreCVS upstream-patch"
 
-        /** One line per edited file that lacks the marker or is not named in `table`. */
-        fun recordProblems(files: List<String>, contentOf: (String) -> String, table: String): List<String> =
-            files.flatMap { file ->
-                buildList {
-                    if (!file.endsWith(".form") && MARKER !in contentOf(file)) add("$file: no '$MARKER' marker")
-                    val name = file.substringAfterLast('/')
-                    if (!named(name, table) && !(name.endsWith(".form") && named(name.removeSuffix(".form") + ".java", table))) {
-                        add("$file: not named in the README \"Upstream edits\" table")
-                    }
-                }
-            }
-
-        private fun named(name: String, table: String): Boolean =
-            Regex("(?<![\\w.$])" + Regex.escape(name) + "(?!\\w)").containsMatchIn(table)
-
-        /** The table rows of the README section "Upstream edits". */
-        fun upstreamEditsTable(readme: String): String =
-            readme.lines()
-                .dropWhile { it.trim() != "## Upstream edits" }
-                .drop(1)
-                .takeWhile { !it.startsWith("## ") }
-                .filter { it.startsWith("|") }
-                .joinToString("\n")
+        /** One line per edited file that lacks the marker. */
+        fun recordProblems(files: List<String>, contentOf: (String) -> String): List<String> =
+            files.filter { !it.endsWith(".form") && MARKER !in contentOf(it) }.map { "$it: no '$MARKER' marker" }
 
         private fun git(dir: File, vararg args: String): String? {
             val process = try {
