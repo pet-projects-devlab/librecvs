@@ -228,9 +228,9 @@ code { font: 500 .86em var(--mono); font-variant-ligatures: none; font-feature-s
 .prose code.url { white-space: normal; overflow-wrap: anywhere; }
 .outro em { color: #eef3fb; }
 .outro .closing { margin-top: 3.2rem; }
-.hero .art.shot { margin-bottom: -14.4%; border-radius: 12px; background: #f7f8fa; }
+.hero .art.shot { margin-bottom: -32.3%; border-radius: 12px; background: #f7f8fa; }
 .hero .art.shot img { display: block; width: 100%; height: auto; }
-.hero-gap.shot { padding-top: 14.4%; }
+.hero-gap.shot { padding-top: 32.3%; }
 @media (prefers-color-scheme: dark) { .hero .art.shot img { filter: brightness(.93); } }
 .special { margin-top: 3.6rem; margin-bottom: 3.4rem; padding: 1.5rem 1.7rem 1.1rem; border: 1px solid var(--special-line); border-left: .3rem solid var(--mark); border-radius: 14px; background: var(--special-bg); }
 .special-label { margin: 0 0 .5rem; font: 700 .76rem/1.4 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--mark); }
@@ -238,8 +238,9 @@ code { font: 500 .86em var(--mono); font-variant-ligatures: none; font-feature-s
 .prose .special h2::before { display: none; }
 .prose .special p:last-child { margin-bottom: .5em; }
 @media (max-width: 40rem) {
-  .hero .art.shot { margin-bottom: -6.5rem; }
-  .hero .art.shot img { height: 13rem; object-fit: cover; object-position: left top; }
+  /* A narrow window shows the Repository tab of the cover enlarged instead of the whole IDE window. */
+  .hero .art.shot { height: 13rem; margin-bottom: -6.5rem; }
+  .hero .art.shot img { aspect-ratio: 20 / 31; object-fit: cover; object-position: 5.5% 0; margin-top: -77.2%; }
   .hero-gap.shot { padding-top: 6.5rem; }
   .special { margin-top: 2.8rem; margin-bottom: 2.6rem; padding: 1.2rem 1.1rem .9rem; }
   .prose .special h2 { font-size: 1.35rem; }
@@ -259,7 +260,7 @@ code { font: 500 .86em var(--mono); font-variant-ligatures: none; font-feature-s
 <div class="wrap">
 <p class="kicker">Открытый код · IntelliJ IDEA · CVS</p>
 <h1><span class="t1">LibreCVS</span> <span class="t2">Клиент CVS для IntelliJ IDEA 2026.1 и новее</span></h1>
-<div class="art shot"><img src="img/cover.png" alt="Вкладка Repository в IntelliJ IDEA: коммиты CVS-репозитория с комментариями, авторами и временем" width="1470" height="424" decoding="async"></div>
+<div class="art shot"><img src="img/cover.png" alt="Окно IntelliJ IDEA с проектом из двух модулей CVS: индикатор ветки HEAD, дерево проекта, редактор и вкладка Repository с коммитами, их авторами и временем" width="1950" height="1260" decoding="async"></div>
 </div>
 </header>
 <main>
@@ -288,7 +289,7 @@ code { font: 500 .86em var(--mono); font-variant-ligatures: none; font-feature-s
 <li><strong>Кириллица без сюрпризов.</strong> Комментарии в UTF-8 и в windows-1251 читаются правильно в одном репозитории, каталоги с именами кириллицей распознаются.</li>
 </ul>
 <p>Annotate показывает автора и дату слева от номеров строк; подсказка показывает комментарий коммита, щелчок открывает ревизию.</p>
-<figure><div class="demo shot"><a href="img/annotate.png"><img src="img/annotate.png" alt="Редактор с включённым Annotate: слева от номера строки дата Today и автор alice" width="1638" height="450" style="width:1092px" decoding="async" loading="lazy"></a></div><figcaption>Annotate: кто и когда изменил строку</figcaption></figure>
+<figure><div class="demo shot"><a href="img/annotate.png"><img src="img/annotate.png" alt="Редактор с включённым Annotate: слева от номеров строк дата Today и авторы alice и bob" width="1600" height="450" style="width:1067px" decoding="async" loading="lazy"></a></div><figcaption>Annotate: кто и когда изменил строку</figcaption></figure>
 
 <section class="special" aria-labelledby="funkcii-odnoj-kompanii">
 <p class="special-label">Специфические функции</p>
@@ -315,16 +316,17 @@ code { font: 500 .86em var(--mono); font-variant-ligatures: none; font-feature-s
 <p>Плагин ставится из репозитория плагинов на GitHub. Репозиторий добавляется один раз, после этого IDE сама предлагает обновления.</p>
 <pre><code>https://raw.githubusercontent.com/pet-projects-devlab/librecvs/main/updatePlugins.xml</code></pre>
 <ol class="steps">
-<li>Откройте <strong>Settings → Plugins</strong>, нажмите шестерёнку справа от вкладок и выберите <strong>Manage Plugin Repositories…</strong></li>
+<li>Откройте <strong>Settings → Plugins</strong>, нажмите шестерёнку в верхней части страницы и выберите <strong>Manage Plugin Repositories…</strong></li>
 </ol>
-<figure><div class="demo shot"><a href="img/plugins-gear-menu.png"><img src="img/plugins-gear-menu.png" alt="Страница Plugins в настройках IDE: меню шестерёнки с пунктами Manage Plugin Repositories и Install Plugin from Disk" width="780" height="450" style="width:520px" decoding="async" loading="lazy"></a></div><figcaption>Шаг 1: меню шестерёнки на странице Plugins</figcaption></figure>
+<figure><div class="demo shot"><a href="img/plugins-gear-menu.png"><img src="img/plugins-gear-menu.png" alt="Страница Plugins в настройках IDE: поле поиска, кнопка Update All и меню шестерёнки с пунктами Manage Plugin Repositories и Install Plugin from Disk" width="1219" height="460" style="width:813px" decoding="async" loading="lazy"></a></div><figcaption>Шаг 1: меню шестерёнки на странице Plugins</figcaption></figure>
 <ol class="steps" start="2">
 <li>Нажмите <strong>+</strong>, вставьте адрес и нажмите <strong>OK</strong>.</li>
 </ol>
-<figure><div class="demo shot"><a href="img/plugin-repositories.png"><img src="img/plugin-repositories.png" alt="Диалог Custom Plugin Repositories с адресом репозитория LibreCVS" width="892" height="513" style="width:595px" decoding="async" loading="lazy"></a></div><figcaption>Шаг 2: адрес репозитория плагинов в диалоге Custom Plugin Repositories</figcaption></figure>
+<figure><div class="demo shot"><a href="img/plugin-repositories.png"><img src="img/plugin-repositories.png" alt="Диалог Custom Plugin Repositories с адресом репозитория LibreCVS" width="890" height="512" style="width:593px" decoding="async" loading="lazy"></a></div><figcaption>Шаг 2: адрес репозитория плагинов в диалоге Custom Plugin Repositories</figcaption></figure>
 <ol class="steps" start="3">
-<li>На вкладке <strong>Marketplace</strong> найдите <strong>LibreCVS</strong>, нажмите <strong>Install</strong> и перезапустите IDE.</li>
+<li>Наберите <strong>LibreCVS</strong> в поле поиска страницы Plugins (в IntelliJ IDEA 2026.1 и 2026.2 — на её вкладке Marketplace), нажмите <strong>Install</strong>, затем <strong>OK</strong>. Перезапустите IDE, если она об этом попросит.</li>
 </ol>
+<figure><div class="demo shot"><a href="img/plugin-found.png"><img src="img/plugin-found.png" alt="Страница Plugins с запросом LibreCVS в поле поиска: плагин LibreCVS от Pet Projects DevLab из добавленного репозитория, кнопка Install, версия 1.1.6 и начало описания" width="1624" height="612" style="width:1083px" decoding="async" loading="lazy"></a></div><figcaption>Шаг 3: LibreCVS найден в репозитории плагинов — версия, автор и описание</figcaption></figure>
 <p>Прежний адрес <code class="url">https://devlab.by/plugins/updatePlugins.xml</code> продолжает работать, менять его не нужно.</p>
 <h3 id="iz-fajla">Из файла</h3>
 <p>Скачайте архив плагина со страницы <a href="https://github.com/pet-projects-devlab/librecvs/releases/latest">последнего релиза на GitHub</a> и выберите <strong>Install Plugin from Disk…</strong> в том же меню шестерёнки. Там же лежит руководство пользователя: <a href="https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-ru.pdf">на русском</a> и <a href="https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-en.pdf">на английском</a> (PDF).</p>
@@ -366,7 +368,7 @@ code { font: 500 .86em var(--mono); font-variant-ligatures: none; font-feature-s
 </ul>
 <h3 id="obshchie-nastrojki">Общие настройки</h3>
 <p>Кнопка <strong>Global Settings…</strong> и пункт <strong>VCS → CVS → Global CVS Settings…</strong> открывают настройки, общие для всех проектов.</p>
-<figure><div class="demo shot"><a href="img/settings-global.png"><img src="img/settings-global.png" alt="Диалог Global CVS Settings: Charset, Use gzip compression, Password file, Connection timeout, Send environment variables to server, Log CVS client/server output to cvs.log file" width="673" height="405" style="width:449px" decoding="async" loading="lazy"></a></div><figcaption>Общие настройки CVS</figcaption></figure>
+<figure><div class="demo shot"><a href="img/settings-global.png"><img src="img/settings-global.png" alt="Диалог Global CVS Settings: Charset, Use gzip compression, Password file, Connection timeout, Send environment variables to server, Log CVS client/server output to cvs.log file" width="662" height="404" style="width:441px" decoding="async" loading="lazy"></a></div><figcaption>Общие настройки CVS</figcaption></figure>
 <ul>
 <li><strong>Charset</strong> — кодировка имён файлов и комментариев ваших коммитов, как их хранит сервер; для кириллицы обычно UTF-8 или windows-1251. Комментарии в UTF-8 читаются правильно при любой настройке.</li>
 <li><strong>Use gzip compression</strong> — сжатие трафика, ускоряет работу по медленной сети.</li>
@@ -378,12 +380,13 @@ code { font: 500 .86em var(--mono); font-variant-ligatures: none; font-feature-s
 <h2 id="nestandartnye-funkcii">Нестандартные функции: как пользоваться</h2>
 <p>Здесь по шагам описано то, что есть в LibreCVS сверх обычных операций клиента CVS. Снимки экрана сделаны на тестовом репозитории с двумя модулями, <code>module-a</code> и <code>module-b</code>; щелчок по снимку открывает его в полном размере. Подробности — в <a href="https://github.com/pet-projects-devlab/librecvs/releases/latest/download/LibreCVS-guide-ru.pdf">руководстве пользователя</a>.</p>
 <h3 id="vetki">Ветки</h3>
-<p>Ветка рабочей копии всегда на виду: индикатор стоит рядом с именем проекта и повторяется в строке состояния. Основная линия разработки в CVS называется HEAD; в подписях плагина она названа trunk — индикатор показывает <code>trunk</code>, в меню веток есть Back to Trunk. Здесь такие подписи приведены так, как их показывает IDE.</p>
+<p>Ветка рабочей копии всегда на виду: индикатор стоит рядом с именем проекта и повторяется в строке состояния. На основной линии разработки он показывает <code>HEAD</code>; если корни стоят на разных ветках, индикатор добавляет число остальных корней, например <code>HEAD +1</code>.</p>
 <p>Щелчок по индикатору открывает меню <strong>CVS Branches</strong>. Оно одно для всех корней: сверху действия над всем проектом, ниже ветки, общие для всех корней, и каждый корень отдельно. В меню работает поиск по имени ветки.</p>
-<figure><div class="demo shot"><a href="img/branch-menu.png"><img src="img/branch-menu.png" alt="Меню CVS Branches: New Branch, Back to Trunk, ветки BR_FIX, BR_RELEASE и vendor, корни module-a: trunk и module-b: trunk, Refresh Branch List" width="1038" height="630" style="width:692px" decoding="async" loading="lazy"></a></div><figcaption>Меню CVS Branches: действия для всех корней, общие ветки и каждый корень отдельно</figcaption></figure>
+<figure><div class="demo shot"><a href="img/branch-menu.png"><img src="img/branch-menu.png" alt="Меню CVS Branches: New Branch, Back to HEAD, Merge HEAD into Current, ветки BR_FIX, BR_RELEASE с подменю Switch, Merge into Current и Delete Branch, vendor, корни module-a: HEAD и module-b: BR_FIX, Refresh Branch List" width="1095" height="610" style="width:730px" decoding="async" loading="lazy"></a></div><figcaption>Меню CVS Branches: действия для всех корней, общие ветки с подменю одной из них и каждый корень отдельно; module-b здесь стоит на ветке BR_FIX</figcaption></figure>
 <ul>
 <li><strong>New Branch…</strong> создаёт ветку сразу во всех CVS-корнях проекта.</li>
-<li><strong>Back to Trunk</strong> возвращает все корни на HEAD.</li>
+<li><strong>Back to HEAD</strong> возвращает все корни на HEAD.</li>
+<li><strong>Merge HEAD into Current</strong> вливает HEAD в текущую ветку; пункт есть, пока какой-нибудь корень стоит на ветке.</li>
 <li>У каждой ветки есть подменю: <strong>Switch</strong> переключает на неё рабочую копию, <strong>Merge into Current</strong> вливает её в текущую ветку, <strong>Delete Branch…</strong> удаляет её в репозитории.</li>
 <li>В подменю корня те же действия выполняются только для этого корня.</li>
 </ul>
@@ -394,16 +397,17 @@ code { font: 500 .86em var(--mono); font-variant-ligatures: none; font-feature-s
 <p><strong>Merge into Current</strong> вливает ветку во все корни и сообщает об этом одним уведомлением; при конфликтах оно предлагает Resolve Conflicts. Точка слияния отмечается служебными тегами в репозитории, поэтому следующее слияние той же ветки приносит только новые изменения.</p>
 <figure><div class="demo shot"><a href="img/merge-result.png"><img src="img/merge-result.png" alt="Результат Merge into Current: строка из ветки BR_FIX в редакторе и уведомление Merged: module-a, module-b" width="1481" height="495" style="width:987px" decoding="async" loading="lazy"></a></div><figcaption>Ветка BR_FIX влита в оба модуля: один отчёт о слиянии</figcaption></figure>
 <p>Пока результат слияния не закоммичен, корень помнит о нём и не переключается на другую ветку. В подменю корня видно, сколько файлов осталось; <strong>Complete Merge</strong> завершает слияние, <strong>Forget Merge</strong> забывает о нём.</p>
-<figure><div class="demo shot"><a href="img/unfinished-merge.png"><img src="img/unfinished-merge.png" alt="Подменю корня module-a: строка merging BR_FIX: 1 file left, действия Complete Merge и Forget Merge" width="1095" height="840" style="width:730px" decoding="async" loading="lazy"></a></div><figcaption>Незавершённое слияние в подменю корня module-a</figcaption></figure>
+<figure><div class="demo shot"><a href="img/unfinished-merge.png"><img src="img/unfinished-merge.png" alt="Подменю корня module-a: строка merging BR_FIX: 1 file left, действия Complete Merge и Forget Merge" width="1095" height="780" style="width:730px" decoding="async" loading="lazy"></a></div><figcaption>Незавершённое слияние в подменю корня module-a</figcaption></figure>
 <p>Когда операция не удалась — например, сервер недоступен, — отчёт называет корни и причину. <strong>Retry</strong> повторяет операцию только для тех корней, где она не удалась и где повтор безопасен; <strong>Show Details</strong> открывает технический текст ошибки, который можно скопировать.</p>
-<figure><div class="demo shot"><a href="img/branch-failure.png"><img src="img/branch-failure.png" alt="Уведомление Switch to BR_FIX: Failed, не удалось подключиться к серверу; действия Retry и Show Details" width="558" height="258" style="width:372px" decoding="async" loading="lazy"></a></div><figcaption>Отчёт о неудавшемся Switch с действиями Retry и Show Details</figcaption></figure>
+<figure><div class="demo shot"><a href="img/branch-failure.png"><img src="img/branch-failure.png" alt="Уведомление Switch to BR_FIX: Failed, не удалось подключиться к серверу; действия Retry и Show Details" width="559" height="260" style="width:373px" decoding="async" loading="lazy"></a></div><figcaption>Отчёт о неудавшемся Switch с действиями Retry и Show Details</figcaption></figure>
 <h3 id="changeset">Действия с закоммиченным changeset'ом</h3>
 <p>Действия находятся на панели инструментов вкладки Repository и в контекстном меню changeset'а.</p>
 <ul>
-<li><strong>Update to This Changeset…</strong> Выберите один changeset, закоммиченный в HEAD, укажите весь проект или одну папку и нажмите Update. Рабочая копия получит состояние HEAD сразу после этого коммита; индикатор ветки покажет дату. Коммитить из такой рабочей копии нельзя, Back to Trunk возвращает последние ревизии.</li>
+<li><strong>Update to This Changeset…</strong> Выберите один changeset, закоммиченный в HEAD, укажите весь проект или одну папку и нажмите Update. Рабочая копия получит состояние HEAD сразу после этого коммита; индикатор ветки покажет дату. Коммитить из такой рабочей копии нельзя, Back to HEAD возвращает последние ревизии.</li>
 <li><strong>Merge This Changeset into Current</strong> вносит изменения выбранного changeset'а в рабочую копию — например, чтобы перенести исправление с ветки в HEAD. <strong>Undo This Changeset</strong> вносит обратные изменения. Оба действия ничего не коммитят: проверьте результат и закоммитьте его сами.</li>
 <li><strong>Put on Tag…</strong> ставит тег на последние ревизии файлов changeset'а в HEAD прямо в репозитории, без рабочей копии. Действие включается флажком в группе Team workflow.</li>
 </ul>
+<figure><div class="demo shot"><a href="img/update-to-changeset.png"><img src="img/update-to-changeset.png" alt="Диалог Update to This Changeset: строка Update to HEAD as of с датой и временем, варианты Whole project и One folder, кнопки Update и Cancel" width="440" height="316" style="width:293px" decoding="async" loading="lazy"></a></div><figcaption>Update to This Changeset: время, до которого обновится рабочая копия, и область обновления</figcaption></figure>
 <figure><div class="demo shot"><a href="img/put-on-tag.png"><img src="img/put-on-tag.png" alt="Диалог Put on Tag: имя тега RELEASE_2_1, флажок Move tag if it already exists, файл module-a/src/App.txt" width="487" height="330" style="width:325px" decoding="async" loading="lazy"></a></div><figcaption>Put on Tag: имя тега и файлы changeset'а</figcaption></figure>
 <h3 id="poisk-po-fajlu">Поиск changeset'а по файлу</h3>
 <p>Поле <strong>File</strong> на панели инструментов вкладки Repository оставляет в списке только те changeset'ы, которые затронули файл с нужным текстом в имени или пути. Регистр букв не важен, запросов к серверу нет: поиск идёт по уже загруженной истории.</p>
