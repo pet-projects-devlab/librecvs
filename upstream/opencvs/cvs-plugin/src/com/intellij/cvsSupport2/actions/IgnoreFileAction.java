@@ -16,10 +16,14 @@ import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.MessageType;
+import com.intellij.openapi.util.Ref;
 import com.intellij.openapi.vcs.FileStatusManager;
 import com.intellij.openapi.vcs.changes.ChangeListManager;
 import com.intellij.openapi.vcs.changes.VcsDirtyScopeManager;
@@ -62,17 +66,20 @@ public final class IgnoreFileAction extends AnAction implements DumbAware {
     final MultiMap<VirtualFile, VirtualFile> parentToSelectedChildren = new MultiMap<>();
     final CvsContext context = CvsContextWrapper.createCachedInstance(e);
     final VirtualFile[] selectedFiles = context.getSelectedFiles();
-    for (VirtualFile selectedFile : selectedFiles) {
-      final VirtualFile parent = selectedFile.getParent();
-      parentToSelectedChildren.putValue(parent, selectedFile);
-      try {
-        CvsUtil.ignoreFile(selectedFile);
+    // LibreCVS upstream-patch: the ignore files are read and written off the EDT, where that is a slow operation.
+    ProgressManager.getInstance().runProcessWithProgressSynchronously(() -> {
+      for (VirtualFile selectedFile : selectedFiles) {
+        final VirtualFile parent = selectedFile.getParent();
+        parentToSelectedChildren.putValue(parent, selectedFile);
+        try {
+          CvsUtil.ignoreFile(selectedFile);
+        }
+        catch (IOException e1) {
+          final String message = CvsBundle.message("message.error.ignore.files", selectedFile.getPresentableUrl(), e1.getLocalizedMessage());
+          VcsBalloonProblemNotifier.showOverChangesView(context.getProject(), message, MessageType.ERROR);
+        }
       }
-      catch (IOException e1) {
-        final String message = CvsBundle.message("message.error.ignore.files", selectedFile.getPresentableUrl(), e1.getLocalizedMessage());
-        VcsBalloonProblemNotifier.showOverChangesView(context.getProject(), message, MessageType.ERROR);
-      }
-    }
+    }, CvsBundle.message("operation.description.ignore"), false, context.getProject());
     refreshFilesAndStatuses(context, parentToSelectedChildren);
   }
 
@@ -87,53 +94,67 @@ public final class IgnoreFileAction extends AnAction implements DumbAware {
   private static void refreshFilesAndStatuses(final CvsContext context, final MultiMap<VirtualFile, VirtualFile> parentToSelectedChildren) {
     final Refreshable refreshablePanel = context.getRefreshableDialog();
     if (refreshablePanel != null) refreshablePanel.saveState();
+    final ModalityState modality = ModalityState.defaultModalityState();
     final int[] refreshedParents = new int[]{0};
     final Collection<VirtualFile> createdCvsIgnoreFiles = new ArrayList<>();
     for (final VirtualFile parent : parentToSelectedChildren.keySet()) {
       final Runnable runnable = new Runnable() {
+        // LibreCVS upstream-patch: the refresh calls this on the EDT inside its write action. The ignore file is looked
+        // up and checked, which reads the disk, on a background thread; the rest runs on the EDT after the write action,
+        // where the add may save files and show progress.
         @Override
         public void run() {
-          try {
-            final VirtualFile cvsIgnoreFile =
-              CvsVfsUtil.refreshAndfFindChild(parent, CvsUtil.CVS_IGNORE_FILE);
-            if (cvsIgnoreFile == null) {
-              final String path = parent.getPath() + "/" + CvsUtil.CVS_IGNORE_FILE;
-              LOG.error(CvsVfsUtil.findFileByPath(path) + " " + parent.getPath() + " " +
-                        new File(VfsUtil.virtualToIoFile(parent), CvsUtil.CVS_IGNORE_FILE).isFile());
-              return;
+          ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            final Ref<VirtualFile> cvsIgnoreFile = new Ref<>();
+            final Ref<Boolean> toBeAdded = new Ref<>(false);
+            try {
+              cvsIgnoreFile.set(findCvsIgnoreFile());
+              toBeAdded.set(!cvsIgnoreFile.isNull() && isToBeAdded(cvsIgnoreFile.get()));
             }
-
-            if (!CvsUtil.fileIsUnderCvs(cvsIgnoreFile) &&
-                !ChangeListManager.getInstance(context.getProject()).isIgnoredFile(cvsIgnoreFile) &&
-                !CvsEntriesManager.getInstance().fileIsIgnored(cvsIgnoreFile)) {
-              createdCvsIgnoreFiles.add(cvsIgnoreFile);
+            finally {
+              ApplicationManager.getApplication().invokeLater(
+                () -> parentRefreshed(cvsIgnoreFile.get(), toBeAdded.get()), modality, context.getProject().getDisposed());
             }
+          });
+        }
 
-            final Collection<VirtualFile> filesToUpdateStatus = parentToSelectedChildren.get(parent);
-            for (final VirtualFile file : filesToUpdateStatus) {
+        private VirtualFile findCvsIgnoreFile() {
+          final VirtualFile cvsIgnoreFile =
+            CvsVfsUtil.refreshAndfFindChild(parent, CvsUtil.CVS_IGNORE_FILE);
+          if (cvsIgnoreFile == null) {
+            final String path = parent.getPath() + "/" + CvsUtil.CVS_IGNORE_FILE;
+            LOG.error(CvsVfsUtil.findFileByPath(path) + " " + parent.getPath() + " " +
+                      new File(VfsUtil.virtualToIoFile(parent), CvsUtil.CVS_IGNORE_FILE).isFile());
+          }
+          return cvsIgnoreFile;
+        }
+
+        private boolean isToBeAdded(VirtualFile cvsIgnoreFile) {
+          return ReadAction.compute(() -> !context.getProject().isDisposed() && cvsIgnoreFile.isValid() &&
+                                          !CvsUtil.fileIsUnderCvs(cvsIgnoreFile) &&
+                                          !ChangeListManager.getInstance(context.getProject()).isIgnoredFile(cvsIgnoreFile) &&
+                                          !CvsEntriesManager.getInstance().fileIsIgnored(cvsIgnoreFile));
+        }
+
+        private void parentRefreshed(VirtualFile cvsIgnoreFile, boolean toBeAdded) {
+          if (toBeAdded && cvsIgnoreFile.isValid()) createdCvsIgnoreFiles.add(cvsIgnoreFile);
+          if (cvsIgnoreFile != null) {
+            for (final VirtualFile file : parentToSelectedChildren.get(parent)) {
+              if (!file.isValid()) continue;
               FileStatusManager.getInstance(context.getProject()).fileStatusChanged(file);
               VcsDirtyScopeManager.getInstance(context.getProject()).fileDirty(file);
             }
           }
-          finally {
-            refreshedParents[0]++;
-            if (refreshedParents[0] == parentToSelectedChildren.size()) {
-              // all parents are refreshed
-              if (createdCvsIgnoreFiles.isEmpty()) {
-                refreshPanel(context);
-              }
-              else {
-                addCvsIgnoreFilesToCvsAndRefreshPanel();
-              }
+          refreshedParents[0]++;
+          if (refreshedParents[0] == parentToSelectedChildren.size()) {
+            // all parents are refreshed
+            if (createdCvsIgnoreFiles.isEmpty()) {
+              refreshPanel(context);
+            }
+            else {
+              createAddFilesAction().actionPerformed(createContext(createdCvsIgnoreFiles, context));
             }
           }
-        }
-
-        private void addCvsIgnoreFilesToCvsAndRefreshPanel() {
-          // LibreCVS upstream-patch: the refresh calls this inside its write action, where the add must not save files or show progress.
-          ApplicationManager.getApplication().invokeLater(
-            () -> createAddFilesAction().actionPerformed(createContext(createdCvsIgnoreFiles, context)),
-            context.getProject().getDisposed());
         }
 
         private AddFileOrDirectoryAction createAddFilesAction() {

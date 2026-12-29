@@ -14,6 +14,8 @@ import com.intellij.cvsSupport2.ui.CvsTabbedWindow;
 import com.intellij.cvsSupport2.ui.experts.importToCvs.ImportWizard;
 import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vcs.ProjectLevelVcsManager;
 import com.intellij.openapi.vcs.VcsConfiguration;
@@ -21,6 +23,8 @@ import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.vcsUtil.VcsUtil;
 import org.jetbrains.annotations.NotNull;
+
+import java.io.File;
 
 public class ImportAction extends ActionOnSelectedElement {
   private ImportDetails myImportDetails;
@@ -85,8 +89,11 @@ public class ImportAction extends ActionOnSelectedElement {
         final Project project = context.getProject();
         if (successfully) {
           if (project != null) {
-            final VirtualFile importedRoot = CvsVfsUtil.findFileByIoFile(myImportDetails.getBaseImportDirectory());
-            updateDirectoryMappings(project, importedRoot);
+            // LibreCVS upstream-patch: this runs on the EDT, where looking the folder up and refreshing it read the disk.
+            final ModalityState modality = ModalityState.defaultModalityState();
+            final File importedDirectory = myImportDetails.getBaseImportDirectory();
+            ApplicationManager.getApplication().executeOnPooledThread(
+              () -> updateDirectoryMappings(project, CvsVfsUtil.findFileByIoFile(importedDirectory), modality));
           }
         }
       }
@@ -94,8 +101,8 @@ public class ImportAction extends ActionOnSelectedElement {
       /**
        * Basically copied from GitInit/HgInit
        */
-      private void updateDirectoryMappings(Project project , VirtualFile mapRoot) {
-        if (project == null || project.isDefault()) {
+      private void updateDirectoryMappings(Project project , VirtualFile mapRoot, ModalityState modality) {
+        if (project.isDisposed() || project.isDefault() || mapRoot == null) {
           return;
         }
         final VirtualFile projectBaseDir = project.getBaseDir();
@@ -104,8 +111,11 @@ public class ImportAction extends ActionOnSelectedElement {
         }
         mapRoot.refresh(false, false);
         final String path = mapRoot.equals(projectBaseDir) ? "" : mapRoot.getPath();
-        ProjectLevelVcsManager manager = ProjectLevelVcsManager.getInstance(project);
-        manager.setDirectoryMappings(VcsUtil.addMapping(manager.getDirectoryMappings(), path, CvsVcs2.getInstance(project).getName()));
+        // LibreCVS upstream-patch: the mappings are changed on the EDT, as before.
+        ApplicationManager.getApplication().invokeLater(() -> {
+          ProjectLevelVcsManager manager = ProjectLevelVcsManager.getInstance(project);
+          manager.setDirectoryMappings(VcsUtil.addMapping(manager.getDirectoryMappings(), path, CvsVcs2.getInstance(project).getName()));
+        }, modality, project.getDisposed());
       }
     };
   }

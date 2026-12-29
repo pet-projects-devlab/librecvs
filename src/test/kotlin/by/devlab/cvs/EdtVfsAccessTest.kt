@@ -8,15 +8,37 @@ import by.devlab.cvs.branches.SwitchTarget
 import by.devlab.cvs.branches.TestPrompts
 import com.intellij.cvsSupport2.CvsUpdateEnvironment
 import com.intellij.cvsSupport2.CvsVcs2
+import com.intellij.cvsSupport2.actions.AddFileOrDirectoryAction
+import com.intellij.cvsSupport2.actions.IgnoreFileAction
+import com.intellij.cvsSupport2.actions.ImportAction
+import com.intellij.cvsSupport2.actions.cvsContext.CvsContextAdapter
 import com.intellij.cvsSupport2.application.CvsEntriesManager
+import com.intellij.cvsSupport2.config.ImportConfiguration
 import com.intellij.cvsSupport2.cvsIgnore.UserDirIgnores
+import com.intellij.cvsSupport2.cvshandlers.CommandCvsHandler
+import com.intellij.cvsSupport2.cvshandlers.CvsHandler
+import com.intellij.cvsSupport2.cvsoperations.cvsAdd.ui.AddOneFileOptionsDialog
+import com.intellij.cvsSupport2.cvsoperations.cvsImport.ImportDetails
 import com.intellij.cvsSupport2.cvsstatuses.CvsEntriesListener
+import com.intellij.cvsSupport2.keywordSubstitution.KeywordSubstitutionWrapper
+import com.intellij.openapi.actionSystem.AnAction
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.ui.DialogWrapperPeer
+import com.intellij.openapi.ui.DialogWrapperPeerFactory
+import com.intellij.openapi.ui.impl.DialogWrapperPeerFactoryImpl
+import com.intellij.openapi.ui.impl.DialogWrapperPeerImpl
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Ref
 import com.intellij.openapi.vcs.AbstractVcsHelper
+import com.intellij.openapi.vcs.FileStatus
+import com.intellij.openapi.vcs.FileStatusManager
+import com.intellij.openapi.vcs.ProjectLevelVcsManager
+import com.intellij.openapi.vcs.VcsShowConfirmationOption
 import com.intellij.openapi.vcs.changes.ChangeListManagerImpl
 import com.intellij.openapi.vcs.impl.AbstractVcsHelperImpl
 import com.intellij.openapi.vcs.merge.MergeDialogCustomizer
@@ -24,23 +46,36 @@ import com.intellij.openapi.vcs.merge.MergeProvider
 import com.intellij.openapi.vcs.update.FileGroup
 import com.intellij.openapi.vcs.update.UpdatedFiles
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.NewVirtualFile
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.testFramework.LoggedErrorProcessor
+import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.junit5.TestApplication
 import com.intellij.testFramework.junit5.fixture.projectFixture
 import com.intellij.testFramework.junit5.fixture.tempPathFixture
 import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndWait
+import com.intellij.ui.UiInterceptors
+import com.intellij.ui.awt.RelativePoint
+import com.intellij.util.ui.UIUtil
 import com.intellij.vcsUtil.VcsUtil
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.netbeans.lib.cvsclient.admin.Entry
+import org.netbeans.lib.cvsclient.util.IIgnoreFileFilter
 import java.nio.file.Path
 import java.util.Collections
+import javax.swing.JComboBox
+import javax.swing.JComponent
+import kotlin.io.path.exists
 
 /**
  * Capability cvs-operations, requirement "CVS operations do not look files up on the UI thread". The platform reports
@@ -174,6 +209,149 @@ class EdtVfsAccessTest {
         }
     }
 
+    @Test
+    @DisplayName("Ignore offers to add the ignore file")
+    fun ignoreOffersToAddTheIgnoreFile() {
+        val copy = checkedOut("edt-ignore")
+        val file = copy.resolve("dir/new.junk")
+
+        val offers = performWithDialog(IgnoreFileAction(), file, "x\n".toByteArray(), ".cvsignore")
+
+        assertEquals(listOf(KeywordSubstitutionWrapper.KEYWORD_EXPANSION), offers)
+        assertTrue(copy.resolve("dir/.cvsignore").let { TestData.text(it, Charsets.UTF_8).trim() == "new.junk" })
+        ChangeListManagerImpl.getInstanceImpl(project.get()).waitForUpdate()
+        val ignored = LocalFileSystem.getInstance().findFileByNioFile(file)!!
+        assertEquals(FileStatus.IGNORED, FileStatusManager.getInstance(project.get()).getStatus(ignored))
+
+        // The ignore file is versioned now: the next file goes into it, and there is nothing to offer.
+        val again = performWithDialog(IgnoreFileAction(), copy.resolve("dir/other.junk"), "x\n".toByteArray(), ".cvsignore")
+        assertEquals(emptyList<Any?>(), again)
+        assertEquals(listOf("new.junk", "other.junk"), TestData.text(copy.resolve("dir/.cvsignore"), Charsets.UTF_8).trim().lines())
+
+        // Not mapped, so no status update lists the folder first: the IDE does not know whether it has a .cvsignore.
+        val unlisted = session.checkout("alice", "edt-ignore", session.newDirectory("edt-ignore-b"))
+        performWithDialog(IgnoreFileAction(), unlisted.resolve("dir/new.junk"), "x\n".toByteArray(), ".cvsignore")
+    }
+
+    @Test
+    @DisplayName("Add dialog proposes the keyword substitution")
+    fun addDialogProposesTheKeywordSubstitution() {
+        val copy = checkedOut("edt-add")
+        val binary = copy.resolve("dir/image.qqq")
+        val text = copy.resolve("dir/notes.qqq2")
+
+        val forBinary = performWithDialog(AddFileOrDirectoryAction(), binary, ByteArray(64) { (it % 7).toByte() }, "image.qqq")
+        val forText = performWithDialog(
+            AddFileOrDirectoryAction(), text, "text\n".toByteArray(), "notes.qqq2", KeywordSubstitutionWrapper.NO_SUBSTITUTION,
+        )
+
+        assertEquals(listOf(KeywordSubstitutionWrapper.BINARY), forBinary)
+        assertEquals("-kb", session.keywordSubstitution(binary))
+        assertEquals(listOf(KeywordSubstitutionWrapper.KEYWORD_EXPANSION), forText)
+        assertEquals("-ko", session.keywordSubstitution(text), "the choice of the dialog")
+    }
+
+    @Test
+    @DisplayName("Checkout after an import maps the imported folder")
+    fun checkoutAfterAnImportMapsTheImportedFolder() {
+        val p = project.get()
+        session.useEncoding(Charsets.UTF_8)
+        val base = Path.of(p.basePath!!)
+        val folder = base.resolve("edt-import")
+        TestData.write(folder.resolve("one.txt"), "x\n".toByteArray())
+        val late = folder.resolve("late.txt")
+        val details = ImportDetails(
+            folder.toFile(), "vendor", "start", "import", "edt-import", session.environment("alice"), emptyList(),
+            IIgnoreFileFilter { _, _ -> false },
+        )
+        session.run(CommandCvsHandler.createImportHandler(details))
+        // A listed folder, as an open project has it: a new file in it is found only by a refresh.
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(folder)!!.children
+        val configuration = ImportConfiguration.getInstance()
+        val checkout = configuration.CHECKOUT_AFTER_IMPORT
+        configuration.CHECKOUT_AFTER_IMPORT = true
+        val action = ImportAction()
+        // The wizard, which a headless test cannot show, sets the details.
+        ImportAction::class.java.getDeclaredField("myImportDetails").apply { isAccessible = true }.set(action, details)
+        val finished = ImportAction::class.java.declaredMethods.single { it.name == "onActionPerformed" }.apply { isAccessible = true }
+        val context = object : CvsContextAdapter() {
+            /** Asked for by the finished checkout before it refreshes the folder: leaves a file there only that refresh finds. */
+            override fun getProject(): Project {
+                val checkoutFinished = Throwable().stackTrace.any {
+                    it.className.startsWith(ImportAction::class.java.name + "$") && it.methodName == "onActionPerformed"
+                }
+                if (checkoutFinished && !late.exists()) {
+                    TestData.write(late, "x\n".toByteArray())
+                    VfsUtil.markDirty(false, false, LocalFileSystem.getInstance().findFileByNioFile(folder)!!)
+                }
+                return p
+            }
+        }
+        try {
+            assertNoSlowOperations {
+                runInEdtAndWait { finished.invoke(action, context, null, true, CvsHandler.NULL) }
+                await("the folder is mapped to CVS") {
+                    ProjectLevelVcsManager.getInstance(p).getDirectoryMappings().any { it.directory.endsWith("/edt-import") && it.vcs == "CVS" }
+                }
+            }
+        } finally {
+            configuration.CHECKOUT_AFTER_IMPORT = checkout
+        }
+        assertNotNull((LocalFileSystem.getInstance().findFileByNioFile(folder) as NewVirtualFile).findChildIfCached("late.txt"), "refreshed")
+        assertEquals("1.1.1.1", session.revision(folder.resolve("one.txt")))
+    }
+
+    /**
+     * Writes [content] to the new [file], runs [action] on it with the add dialogs on and waits until [added] has a CVS
+     * entry. Every add dialog is confirmed, after choosing [choice] if given; returns what each proposed. Fails on a slow
+     * operation.
+     */
+    private fun performWithDialog(
+        action: AnAction, file: Path, content: ByteArray, added: String, choice: KeywordSubstitutionWrapper? = null,
+    ): List<Any?> {
+        val vcs = CvsVcs2.getInstance(project.get())
+        val (options, confirmation) = vcs.addOptions.value to vcs.addConfirmation.value
+        val proposed = Collections.synchronizedList(ArrayList<Any?>())
+        val disposable = Disposer.newDisposable()
+        try {
+            // The automatic add must not take the new file before the action does.
+            vcs.addConfirmation.value = VcsShowConfirmationOption.Value.DO_NOTHING_SILENTLY
+            TestData.write(file, content)
+            val selected = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file)!!
+            ApplicationManager.getApplication().invokeAndWait { }
+            vcs.addOptions.value = true
+            vcs.addConfirmation.value = VcsShowConfirmationOption.Value.SHOW_CONFIRMATION
+            ApplicationManager.getApplication().replaceService(DialogWrapperPeerFactory::class.java, ModalPeers(), disposable)
+            UiInterceptors.registerPersistent(disposable, object : UiInterceptors.PersistentUiInterceptor<AddOneFileOptionsDialog>(AddOneFileOptionsDialog::class.java) {
+                override fun shouldIntercept(component: AddOneFileOptionsDialog) = true
+                override fun doIntercept(component: AddOneFileOptionsDialog, point: RelativePoint?) {
+                    assertTrue(added in component.title, component.title)
+                    // A headless dialog has no content pane, so its panel is read directly.
+                    val panel = AddOneFileOptionsDialog::class.java.getDeclaredField("myPanel").apply { isAccessible = true }.get(component)
+                    val combo = UIUtil.findComponentOfType(panel as JComponent, JComboBox::class.java)!!
+                    proposed += combo.selectedItem
+                    if (choice != null) combo.selectedItem = choice
+                    component.close(DialogWrapper.OK_EXIT_CODE)
+                }
+            })
+            val data = SimpleDataContext.builder()
+                .add(CommonDataKeys.PROJECT, project.get())
+                .add(CommonDataKeys.VIRTUAL_FILE_ARRAY, arrayOf(selected))
+                .build()
+            assertNoSlowOperations {
+                runInEdtAndWait { action.actionPerformed(TestActionEvent.createTestEvent(action, data)) }
+                await("$added is added to CVS") {
+                    "/$added/" in TestData.text(file.resolveSibling("CVS").resolve("Entries"), Charsets.UTF_8)
+                }
+            }
+        } finally {
+            Disposer.dispose(disposable)
+            vcs.addOptions.value = options
+            vcs.addConfirmation.value = confirmation
+        }
+        return proposed
+    }
+
     /** A new [module] with one.txt, gone.txt and dir/two.txt, checked out as alice and mapped to CVS. */
     private fun checkedOut(module: String): Path {
         session.useEncoding(Charsets.UTF_8)
@@ -196,16 +374,22 @@ class EdtVfsAccessTest {
         val recorder = object : LoggedErrorProcessor() {
             override fun processError(category: String, message: String, details: Array<out String>, t: Throwable?): Set<Action> {
                 if ("slow operation" !in message.lowercase()) return super.processError(category, message, details, t)
-                val plugin = Throwable().stackTrace.filter {
-                    (it.className.startsWith("com.intellij.cvsSupport2.") || it.className.startsWith("by.devlab.")) &&
-                        !it.className.startsWith(EdtVfsAccessTest::class.java.name)
-                }
-                if (plugin.isNotEmpty()) reported += plugin.take(3).joinToString(" < ")
+                pluginStack()?.let { reported += it }
                 return emptySet()
             }
         }
         System.setProperty(FORBID, "true")
+        val disposable = Disposer.newDisposable()
         try {
+            // A synchronous refresh on the UI thread scans the disk there, but the platform does not report it.
+            // Its events reach this listener under RefreshQueueImpl.execute, with the caller still on the stack; those of an
+            // asynchronous refresh arrive outside it, possibly while a modal progress of the plugin handles events.
+            ApplicationManager.getApplication().messageBus.connect(disposable).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+                override fun after(events: List<VFileEvent>) {
+                    val synchronous = Throwable().stackTrace.any { it.className.endsWith(".RefreshQueueImpl") && it.methodName.startsWith("execute") }
+                    if (synchronous && ApplicationManager.getApplication().isDispatchThread) pluginStack()?.let { reported += "synchronous refresh: $it" }
+                }
+            })
             LoggedErrorProcessor.executeWith<Throwable>(recorder) {
                 action()
                 // What the plugin hands to the UI thread from a background thread arrives a moment later.
@@ -215,6 +399,7 @@ class EdtVfsAccessTest {
                 }
             }
         } finally {
+            Disposer.dispose(disposable)
             System.clearProperty(FORBID)
         }
         assertEquals(emptyList<String>(), reported.distinct(), "slow operations on the UI thread")
@@ -225,6 +410,20 @@ class EdtVfsAccessTest {
         while (!condition()) {
             check(System.nanoTime() < deadline) { "timed out: $what" }
             Thread.sleep(20)
+        }
+    }
+
+    /** Headless dialogs say they are not modal, which `showAndGet` refuses before an interceptor sees the dialog. */
+    private class ModalPeers : DialogWrapperPeerFactoryImpl() {
+        override fun createPeer(wrapper: DialogWrapper, project: Project?, canBeParent: Boolean): DialogWrapperPeer =
+            object : DialogWrapperPeerImpl(wrapper, project, canBeParent) {
+                override fun isModal() = true
+            }
+
+        override fun createPeer(
+            wrapper: DialogWrapper, project: Project?, canBeParent: Boolean, ideModalityType: DialogWrapper.IdeModalityType,
+        ): DialogWrapperPeer = object : DialogWrapperPeerImpl(wrapper, project, canBeParent, ideModalityType) {
+            override fun isModal() = true
         }
     }
 
@@ -243,3 +442,11 @@ class EdtVfsAccessTest {
         }
     }
 }
+
+/** The top plugin frames of the current stack, or null when the plugin is not on it. */
+private fun pluginStack(): String? = Throwable().stackTrace
+    .filter {
+        (it.className.startsWith("com.intellij.cvsSupport2.") || it.className.startsWith("by.devlab.")) &&
+            !it.className.startsWith("by.devlab.cvs.EdtVfsAccessTest")
+    }
+    .takeIf { it.isNotEmpty() }?.take(3)?.joinToString(" < ")

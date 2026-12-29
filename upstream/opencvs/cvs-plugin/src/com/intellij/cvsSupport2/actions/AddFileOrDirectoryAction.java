@@ -19,13 +19,16 @@ import com.intellij.cvsSupport2.ui.Options;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.fileTypes.FileTypeManager;
+import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Ref;
 import com.intellij.openapi.vcs.changes.VcsDirtyScopeManager;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.util.ui.OptionsDialog;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
@@ -83,14 +86,20 @@ public class AddFileOrDirectoryAction extends ActionOnSelectedElement {
                                           final VirtualFile[] files,
                                           final boolean showDialog,
                                           final Options dialogOptions) {
-    final ArrayList<VirtualFile> filesToAdd = collectFilesToAdd(files);
-    if (filesToAdd.isEmpty()) return CvsHandler.NULL;
-    LOG.assertTrue(!filesToAdd.isEmpty());
-
-    final Collection<AddedFileInfo> roots = new CreateTreeOnFileList(filesToAdd,  project).getRoots();
-    if (roots.isEmpty()) {
-      LOG.error(filesToAdd);
+    // LibreCVS upstream-patch: listing the files and finding their types, which may read their content, are slow
+    // operations on the EDT.
+    final Collection<AddedFileInfo> roots;
+    if (ApplicationManager.getApplication().isDispatchThread()) {
+      final Ref<Collection<AddedFileInfo>> result = new Ref<>();
+      ProgressManager.getInstance().runProcessWithProgressSynchronously(
+        () -> result.set(ReadAction.nonBlocking(() -> collectRoots(project, files)).executeSynchronously()),
+        CvsBundle.message("progress.text.preparing.for.action", CvsBundle.getAddingFilesOperationName()), false, project);
+      roots = result.get();
     }
+    else {
+      roots = collectRoots(project, files);
+    }
+    if (roots == null) return CvsHandler.NULL;
 
     if (!showDialog) {
       return CommandCvsHandler.createAddFilesHandler(project, roots);
@@ -103,6 +112,18 @@ public class AddFileOrDirectoryAction extends ActionOnSelectedElement {
     ApplicationManager.getApplication().invokeAndWait(runnable, ModalityState.any());
 
     return handler.get();
+  }
+
+  /** LibreCVS upstream-patch: taken out of getCvsHandler; null when there is nothing to add. */
+  private static @Nullable Collection<AddedFileInfo> collectRoots(final Project project, final VirtualFile[] files) {
+    final ArrayList<VirtualFile> filesToAdd = collectFilesToAdd(files);
+    if (filesToAdd.isEmpty()) return null;
+
+    final Collection<AddedFileInfo> roots = new CreateTreeOnFileList(filesToAdd, project).getRoots();
+    if (roots.isEmpty()) {
+      LOG.error(filesToAdd);
+    }
+    return roots;
   }
 
   @Override
