@@ -269,8 +269,11 @@ public class CommandCvsHandler extends CvsHandler {
     for (final File file : files) {
       operation.addFile(file.getPath());
     }
-    return new CommandCvsHandler(CvsBundle.message("action.name.remove"), operation,
-                                 FileSetToBeUpdated.selectedFiles(getAdminDirectoriesFor(files)),
+    // LibreCVS upstream-patch: the lookup of the CVS folders leaves the EDT.
+    final String title = CvsBundle.message("action.name.remove");
+    final VirtualFile[] adminDirectories = CvsVfsUtil.computeOffEdt(project, title, () -> getAdminDirectoriesFor(files));
+    return new CommandCvsHandler(title, operation,
+                                 FileSetToBeUpdated.selectedFiles(adminDirectories),
                                  PerformInBackgroundOption.DEAF);
   }
 

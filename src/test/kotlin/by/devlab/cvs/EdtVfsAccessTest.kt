@@ -11,20 +11,39 @@ import com.intellij.cvsSupport2.CvsVcs2
 import com.intellij.cvsSupport2.actions.AddFileOrDirectoryAction
 import com.intellij.cvsSupport2.actions.IgnoreFileAction
 import com.intellij.cvsSupport2.actions.ImportAction
+import com.intellij.cvsSupport2.actions.MigrateCvsRootAction
+import com.intellij.cvsSupport2.actions.RemoveLocallyFileOrDirectoryAction
 import com.intellij.cvsSupport2.actions.cvsContext.CvsContextAdapter
 import com.intellij.cvsSupport2.application.CvsEntriesManager
+import com.intellij.cvsSupport2.config.CvsApplicationLevelConfiguration
 import com.intellij.cvsSupport2.config.ImportConfiguration
+import com.intellij.cvsSupport2.cvsBrowser.CheckoutHelper
+import com.intellij.cvsSupport2.cvsExecution.CvsOperationExecutor
 import com.intellij.cvsSupport2.cvsIgnore.UserDirIgnores
 import com.intellij.cvsSupport2.cvshandlers.CommandCvsHandler
 import com.intellij.cvsSupport2.cvshandlers.CvsHandler
 import com.intellij.cvsSupport2.cvsoperations.cvsAdd.ui.AddOneFileOptionsDialog
+import com.intellij.cvsSupport2.cvsoperations.cvsEdit.EditorInfo
+import com.intellij.cvsSupport2.cvsoperations.cvsEdit.ui.EditorsPanel
 import com.intellij.cvsSupport2.cvsoperations.cvsImport.ImportDetails
+import com.intellij.cvsSupport2.cvsoperations.cvsTagOrBranch.TagsHelper
+import com.intellij.cvsSupport2.cvsoperations.cvsTagOrBranch.TagsProviderOnVirtualFiles
+import com.intellij.cvsSupport2.cvsoperations.cvsTagOrBranch.ui.SelectTagDialog
 import com.intellij.cvsSupport2.cvsstatuses.CvsEntriesListener
 import com.intellij.cvsSupport2.keywordSubstitution.KeywordSubstitutionWrapper
+import com.intellij.cvsSupport2.ui.MigrateRootDialog
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import com.intellij.openapi.actionSystem.impl.Utils
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.fileChooser.FileChooserDescriptor
+import com.intellij.openapi.fileChooser.FileChooserDialog
+import com.intellij.openapi.fileChooser.FileChooserFactory
+import com.intellij.openapi.fileChooser.impl.FileChooserFactoryImpl
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
@@ -35,6 +54,7 @@ import com.intellij.openapi.ui.impl.DialogWrapperPeerImpl
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Ref
 import com.intellij.openapi.vcs.AbstractVcsHelper
+import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.FileStatus
 import com.intellij.openapi.vcs.FileStatusManager
 import com.intellij.openapi.vcs.ProjectLevelVcsManager
@@ -61,20 +81,24 @@ import com.intellij.testFramework.replaceService
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.ui.UiInterceptors
 import com.intellij.ui.awt.RelativePoint
+import com.intellij.ui.table.TableView
 import com.intellij.util.ui.UIUtil
 import com.intellij.vcsUtil.VcsUtil
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.netbeans.lib.cvsclient.admin.Entry
 import org.netbeans.lib.cvsclient.util.IIgnoreFileFilter
+import java.awt.Component
 import java.nio.file.Path
 import java.util.Collections
 import javax.swing.JComboBox
 import javax.swing.JComponent
+import javax.swing.JPanel
 import kotlin.io.path.exists
 
 /**
@@ -301,6 +325,202 @@ class EdtVfsAccessTest {
         assertEquals("1.1.1.1", session.revision(folder.resolve("one.txt")))
     }
 
+    @Test
+    @DisplayName("Migrate CVS root reaches a folder the IDE does not know")
+    fun migrateCvsRootReachesAFolderTheIdeDoesNotKnow() {
+        val copy = checkedOut("edt-migrate", mapped = false)
+        // A mapping turns the entries cache on, which must notice the new root.
+        session.mapToCvs(project.get(), copy.resolve("dir"))
+        unknownFolder(copy)
+        val selected = LocalFileSystem.getInstance().findFileByNioFile(copy)!!
+        // The entries cache loads the CVS folders it has read after the next refresh; here at once.
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(copy.resolve("CVS/Root"))
+        val manager = CvsEntriesManager.getInstance()
+        assertEquals(session.server.cvsRoot("alice"), manager.getCvsConnectionSettingsFor(selected).cvsRootAsString)
+        val target = session.environment("bob")
+        val configurations = CvsApplicationLevelConfiguration.getInstance()
+        val previous = configurations.CONFIGURATIONS
+        configurations.CONFIGURATIONS = mutableListOf(target)
+        val action = MigrateCvsRootAction()
+        val data = SimpleDataContext.builder()
+            .add(CommonDataKeys.PROJECT, project.get())
+            .add(CommonDataKeys.VIRTUAL_FILE, selected)
+            .add(CommonDataKeys.VIRTUAL_FILE_ARRAY, arrayOf(selected))
+            .build()
+        try {
+            confirming(MigrateRootDialog::class.java) {
+                assertNoSlowOperations {
+                    runInEdtAndWait { action.actionPerformed(TestActionEvent.createTestEvent(action, data)) }
+                    await("the IDE takes the new root") {
+                        manager.getCvsConnectionSettingsFor(selected).cvsRootAsString == target.cvsRootAsString
+                    }
+                    await("the IDE knows the new folder") { (selected as NewVirtualFile).findChildIfCached("late") != null }
+                }
+            }
+        } finally {
+            configurations.CONFIGURATIONS = previous
+        }
+        for (folder in listOf("", "dir/", "late/")) {
+            assertEquals(target.cvsRootAsString, TestData.text(copy.resolve("${folder}CVS/Root"), Charsets.UTF_8).trim(), folder)
+        }
+    }
+
+    @Test
+    @DisplayName("Remove schedules a file of a folder the IDE has not listed")
+    fun removeSchedulesAFileOfAFolderTheIdeHasNotListed() {
+        // Mapped for its entries only: a mapping of the whole copy would make the IDE list the folder.
+        val copy = checkedOut("edt-remove", mapped = false)
+        session.mapToCvs(project.get(), copy.resolve("dir"))
+        val file = unlistedFolder(copy).resolve("two.txt")
+        assertTrue(file.toFile().delete())
+        val context = object : CvsContextAdapter() {
+            override fun getProject(): Project = this@EdtVfsAccessTest.project.get()
+            override fun getDeletedFileNames(): Collection<String> = listOf(file.toString())
+        }
+        val confirmation = CvsVcs2.getInstance(project.get()).removeConfirmation
+        val previous = confirmation.value
+        confirmation.value = VcsShowConfirmationOption.Value.SHOW_CONFIRMATION
+        val offered = mutableListOf<String>()
+        val disposable = Disposer.newDisposable()
+        try {
+            project.get().replaceService(AbstractVcsHelper::class.java, object : AbstractVcsHelperImpl(project.get()) {
+                override fun selectFilePathsToProcess(
+                    files: List<FilePath>, title: String?, prompt: String?, singleFileTitle: String?, singleFilePromptTemplate: String?,
+                    confirmationOption: VcsShowConfirmationOption, okActionName: String?, cancelActionName: String?,
+                ): Collection<FilePath> = files.also { offered += it.map(FilePath::getName) }
+            }, disposable)
+            CvsOperationExecutor.forcePathForTests(CvsOperationExecutor.ExecutionPath.SYNCHRONOUS, disposable)
+            assertNoSlowOperations {
+                runInEdtAndWait { RemoveLocallyFileOrDirectoryAction.createAutomaticallyAction().setAutoSave(false).actionPerformed(context) }
+                await("the removal is scheduled") {
+                    "/two.txt/-1.1.1.1/" in TestData.text(file.resolveSibling("CVS/Entries"), Charsets.UTF_8)
+                }
+            }
+        } finally {
+            Disposer.dispose(disposable)
+            confirmation.value = previous
+        }
+        assertEquals(listOf("two.txt"), offered)
+    }
+
+    @Test
+    @DisplayName("Checkout proposes the last folder")
+    fun checkoutProposesTheLastFolder() {
+        val last = session.newDirectory("edt-checkout").resolve("projects/last").also { it.toFile().mkdirs() }
+        val proposed = mutableListOf<String?>()
+        val disposable = Disposer.newDisposable()
+        try {
+            ApplicationManager.getApplication().replaceService(FileChooserFactory::class.java, object : FileChooserFactoryImpl() {
+                override fun createFileChooser(descriptor: FileChooserDescriptor, project: Project?, parent: Component?) =
+                    object : FileChooserDialog {
+                        override fun choose(project: Project?, vararg toSelect: VirtualFile?): Array<VirtualFile> {
+                            proposed += toSelect.firstOrNull()?.path
+                            return toSelect.filterNotNull().toTypedArray()
+                        }
+                    }
+            }, disposable)
+            val helper = CheckoutHelper(session.environment("alice"), JPanel())
+            assertNoSlowOperations {
+                runInEdtAndWait {
+                    assertEquals("last", helper.chooseCheckoutLocation(last.toString())?.name)
+                    assertNull(helper.chooseCheckoutLocation(last.resolve("missing").toString()))
+                }
+            }
+        } finally {
+            Disposer.dispose(disposable)
+        }
+        assertEquals(listOf(last.toString().replace('\\', '/'), null), proposed)
+    }
+
+    @Test
+    @DisplayName("Editors list opens the file")
+    fun editorsListOpensTheFile() {
+        val copy = checkedOut("edt-editors", mapped = false)
+        val folder = unlistedFolder(copy)
+        val editor = EditorInfo.createOn("dir/two.txt\talice\tTue Dec 29 10:00:00 2026 GMT\thost\t$folder")!!
+        val opened = mutableListOf<String?>()
+        lateinit var table: TableView<*>
+        assertNoSlowOperations {
+            val context = Ref<DataContext>()
+            runInEdtAndWait {
+                val panel = EditorsPanel(project.get(), listOf(editor))
+                table = UIUtil.findComponentOfType(panel, TableView::class.java)!!
+                table.setRowSelectionInterval(0, 0)
+                // As a double click takes it; the file is asked for in the background.
+                context.set(Utils.createAsyncDataContext(table))
+            }
+            opened += ReadAction.compute<String?, RuntimeException> { target(context.get()) }
+        }
+        assertEquals(listOf<String?>("two.txt"), opened)
+        assertNoSlowOperations {
+            await("the file is loaded") {
+                LocalFileSystem.getInstance().findFileByNioFile(folder)?.let { (it as NewVirtualFile).findChildIfCached("two.txt") } != null
+            }
+            // The Enter key asks for it on the UI thread.
+            runInEdtAndWait { opened += target(Utils.createAsyncDataContext(table)) }
+        }
+        assertEquals(listOf("two.txt", "two.txt"), opened)
+
+        // Enter right after the list appears, with the file possibly not loaded yet: slower, but the file still opens.
+        val unloaded = unlistedFolder(checkedOut("edt-editors-enter", mapped = false)).resolve("two.txt")
+        val other = EditorInfo.createOn("two.txt\talice\tTue Dec 29 10:00:00 2026 GMT\thost\t${unloaded.parent}")!!
+        runInEdtAndWait {
+            table = UIUtil.findComponentOfType(EditorsPanel(project.get(), listOf(other)), TableView::class.java)!!
+            table.setRowSelectionInterval(0, 0)
+            assertEquals("two.txt", target(Utils.createAsyncDataContext(table)))
+        }
+    }
+
+    @Test
+    @DisplayName("Tag chooser lists the tags of one file")
+    fun tagChooserListsTheTagsOfOneFile() {
+        val copy = checkedOut("edt-tags", mapped = false)
+        session.branch("edt-tags", "BR")
+        val file = VcsUtil.getFilePath(unknownFolder(copy).resolve("two.txt").toFile(), false)
+        val disposable = Disposer.newDisposable()
+        var chosen: String? = null
+        try {
+            CvsOperationExecutor.forcePathForTests(CvsOperationExecutor.ExecutionPath.SYNCHRONOUS, disposable)
+            confirming(SelectTagDialog::class.java) {
+                assertNoSlowOperations {
+                    runInEdtAndWait { chosen = TagsHelper.chooseBranch(TagsProviderOnVirtualFiles(listOf(file)), project.get()) }
+                }
+            }
+        } finally {
+            Disposer.dispose(disposable)
+        }
+        assertEquals("BR", chosen)
+    }
+
+    /** A copy of dir in [copy], made past the VFS after the IDE has listed [copy]: only a refresh finds it. */
+    private fun unknownFolder(copy: Path): Path {
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(copy)!!.children
+        return copy.resolve("late").also { copy.resolve("dir").toFile().copyRecursively(it.toFile()) }
+    }
+
+    /** The [unknownFolder] of [copy] after the IDE has found it, but not its files. */
+    private fun unlistedFolder(copy: Path): Path =
+        unknownFolder(copy).also { LocalFileSystem.getInstance().refreshAndFindFileByNioFile(it) }
+
+    /** The name of the file the data [context] navigates to. */
+    private fun target(context: DataContext): String? =
+        (context.getData(CommonDataKeys.NAVIGATABLE_ARRAY)?.single() as OpenFileDescriptor?)?.file?.name
+
+    /** Runs [action] with every [dialog] answered with OK. */
+    private fun <T : DialogWrapper> confirming(dialog: Class<T>, action: () -> Unit) {
+        val disposable = Disposer.newDisposable()
+        try {
+            ApplicationManager.getApplication().replaceService(DialogWrapperPeerFactory::class.java, ModalPeers(), disposable)
+            UiInterceptors.registerPersistent(disposable, object : UiInterceptors.PersistentUiInterceptor<T>(dialog) {
+                override fun shouldIntercept(component: T) = true
+                override fun doIntercept(component: T, point: RelativePoint?) = component.close(DialogWrapper.OK_EXIT_CODE)
+            })
+            action()
+        } finally {
+            Disposer.dispose(disposable)
+        }
+    }
+
     /**
      * Writes [content] to the new [file], runs [action] on it with the add dialogs on and waits until [added] has a CVS
      * entry. Every add dialog is confirmed, after choosing [choice] if given; returns what each proposed. Fails on a slow
@@ -352,13 +572,13 @@ class EdtVfsAccessTest {
         return proposed
     }
 
-    /** A new [module] with one.txt, gone.txt and dir/two.txt, checked out as alice and mapped to CVS. */
-    private fun checkedOut(module: String): Path {
+    /** A new [module] with one.txt, gone.txt and dir/two.txt, checked out as alice and, if [mapped], mapped to CVS, which lists it. */
+    private fun checkedOut(module: String, mapped: Boolean = true): Path {
         session.useEncoding(Charsets.UTF_8)
         val seed = session.newDirectory("$module-seed")
         for (file in listOf("one.txt", "gone.txt", "dir/two.txt")) TestData.write(seed.resolve(file), "x\n".toByteArray())
         session.importModule("alice", seed, module)
-        return session.checkout("alice", module, session.newDirectory("$module-a")).also { session.mapToCvs(project.get(), it) }
+        return session.checkout("alice", module, session.newDirectory("$module-a")).also { if (mapped) session.mapToCvs(project.get(), it) }
     }
 
     /** The names of the files below [root] the change list shows as changed, without a refresh from disk. */

@@ -15,15 +15,22 @@
  */
 package com.intellij.cvsSupport2.util;
 
+import com.intellij.CvsBundle;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.progress.ProgressManager;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.Ref;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.function.Supplier;
 
 /**
  * author: lesya
@@ -70,6 +77,18 @@ public class CvsVfsUtil {
 
   public static VirtualFile refreshAndFindFileByIoFile(@NotNull final File file) {
     return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file);
+  }
+
+  /**
+   * LibreCVS upstream-patch: finds files off the EDT, where that is a slow operation: under a modal progress when called
+   * on the EDT, else in place. `action` names the action being prepared in the progress title.
+   */
+  public static <T> T computeOffEdt(@Nullable final Project project, final String action, final Supplier<T> lookup) {
+    if (!ApplicationManager.getApplication().isDispatchThread()) return lookup.get();
+    final Ref<T> result = new Ref<>();
+    ProgressManager.getInstance().runProcessWithProgressSynchronously(
+      () -> result.set(lookup.get()), CvsBundle.message("progress.text.preparing.for.action", action), false, project);
+    return result.get();
   }
 
   public static VirtualFile @NotNull [] getChildrenOf(final VirtualFile directory) {

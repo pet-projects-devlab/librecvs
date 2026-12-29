@@ -13,6 +13,7 @@ import com.intellij.cvsSupport2.cvsoperations.common.CvsOperation;
 import com.intellij.cvsSupport2.cvsoperations.cvsLog.LogOperation;
 import com.intellij.cvsSupport2.cvsoperations.cvsTagOrBranch.ui.SelectTagDialog;
 import com.intellij.cvsSupport2.history.CvsRevisionNumber;
+import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.cvsIntegration.CvsResult;
 import com.intellij.openapi.diagnostic.Logger;
@@ -45,7 +46,9 @@ public class TagsHelper {
   @Nullable
   public static String chooseBranch(TagsProvider tagsProvider, Project project) {
     try {
-      final CvsCommandOperation operation = tagsProvider.getOperation();
+      // LibreCVS upstream-patch: for one file this refreshes and finds its folder, which must not run on the EDT.
+      final CvsCommandOperation operation =
+        CvsVfsUtil.computeOffEdt(project, CvsBundle.message("load.tags.operation.name"), tagsProvider::getOperation);
       if (operation == null) return null;
       final BranchesProvider branchesProvider = getBranchesProvider(operation, project);
       return chooseFrom(branchesProvider.getAllBranches(), branchesProvider.getAllRevisions());

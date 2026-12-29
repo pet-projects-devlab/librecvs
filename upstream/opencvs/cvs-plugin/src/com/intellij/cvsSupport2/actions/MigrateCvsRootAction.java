@@ -25,6 +25,7 @@ import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
@@ -96,9 +97,18 @@ public class MigrateCvsRootAction extends AnAction implements DumbAware {
         break;
       }
     }
-    for (File file : rootFiles) {
-      CvsVfsUtil.findFileByIoFile(file).refresh(true, false);
-    }
+    // LibreCVS upstream-patch: finding the files is a slow operation on the EDT. The refresh also finds those in folders
+    // the IDE does not know yet, which used to end in a NullPointerException.
+    ApplicationManager.getApplication().executeOnPooledThread(() -> {
+      for (File file : rootFiles) {
+        final VirtualFile rootFile = CvsVfsUtil.refreshAndFindFileByIoFile(file);
+        if (rootFile == null) {
+          LOG.warn("Cannot find " + file + " to refresh it after the CVS root was changed");
+          continue;
+        }
+        rootFile.refresh(true, false);
+      }
+    });
     StatusBar.Info.set(CvsBundle.message("status.text.migrate.cvs.root.finished", cvsRoot), project);
   }
 

@@ -4,7 +4,9 @@ package com.intellij.cvsSupport2.cvsoperations.cvsEdit.ui;
 import com.intellij.CvsBundle;
 import com.intellij.cvsSupport2.cvsoperations.cvsEdit.EditorInfo;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
-import com.intellij.openapi.actionSystem.DataProvider;
+import com.intellij.openapi.actionSystem.DataSink;
+import com.intellij.openapi.actionSystem.UiDataProvider;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.LocalFileSystem;
@@ -16,7 +18,6 @@ import com.intellij.util.EditSourceOnEnterKeyHandler;
 import com.intellij.util.text.DateFormatUtil;
 import com.intellij.util.ui.ColumnInfo;
 import com.intellij.util.ui.ListTableModel;
-import org.jetbrains.annotations.NonNls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,7 +31,7 @@ import java.util.List;
 /**
  * author: lesya
  */
-public class EditorsPanel extends JPanel implements DataProvider {
+public class EditorsPanel extends JPanel implements UiDataProvider {
 
   private final ListTableModel<EditorInfo> myModel = new ListTableModel<>(COLUMNS);
   private final TableView<EditorInfo> myTable = new TableView<>(myModel);
@@ -107,30 +108,31 @@ public class EditorsPanel extends JPanel implements DataProvider {
     add(ScrollPaneFactory.createScrollPane(myTable), BorderLayout.CENTER);
     EditSourceOnDoubleClickHandler.install(myTable);
     EditSourceOnEnterKeyHandler.install(myTable);
+    // LibreCVS upstream-patch: the Enter key asks for the file on the EDT, where finding a file that is not loaded yet is a
+    // slow operation, so the files are loaded beforehand.
+    final List<EditorInfo> listed = List.copyOf(editors);
+    ApplicationManager.getApplication().executeOnPooledThread(() -> listed.forEach(EditorsPanel::findFile));
   }
 
 
+  // LibreCVS upstream-patch: the IDE collects this on the EDT and asks for the file in the background, where it can.
   @Override
-  public @Nullable Object getData(@NotNull @NonNls String dataId) {
-    if (CommonDataKeys.PROJECT.is(dataId)) {
-      return myProject;
+  public void uiDataSnapshot(@NotNull DataSink sink) {
+    sink.set(CommonDataKeys.PROJECT, myProject);
+    final EditorInfo editorInfo = myTable.getSelectedObject();
+    if (editorInfo == null) return;
+    sink.lazy(CommonDataKeys.NAVIGATABLE, () -> {
+      final VirtualFile vf = findFile(editorInfo);
+      return vf == null ? null : new OpenFileDescriptor(myProject, vf);
+    });
+  }
+
+  private static @Nullable VirtualFile findFile(EditorInfo editorInfo) {
+    String filePath = editorInfo.getFilePath();
+    final int pos = filePath.lastIndexOf('/');
+    if (pos >= 0) {
+      filePath = filePath.substring(pos+1);
     }
-    else if (CommonDataKeys.NAVIGATABLE.is(dataId)) {
-      final EditorInfo editorInfo = myTable.getSelectedObject();
-      if (editorInfo == null) {
-        return null;
-      }
-      String filePath = editorInfo.getFilePath();
-      final int pos = filePath.lastIndexOf('/');
-      if (pos >= 0) {
-        filePath = filePath.substring(pos+1);
-      }
-      final File file = new File(editorInfo.getPath(), filePath);
-      final VirtualFile vf = LocalFileSystem.getInstance().findFileByIoFile(file);
-      if (vf != null) {
-        return new OpenFileDescriptor(myProject, vf);
-      }
-    }
-    return null;
+    return LocalFileSystem.getInstance().findFileByIoFile(new File(editorInfo.getPath(), filePath));
   }
 }

@@ -17,6 +17,7 @@ package com.intellij.cvsSupport2.cvsBrowser;
 
 import com.intellij.CvsBundle;
 import com.intellij.cvsSupport2.config.CvsRootConfiguration;
+import com.intellij.cvsSupport2.util.CvsVfsUtil;
 import com.intellij.openapi.fileChooser.FileChooser;
 import com.intellij.openapi.fileChooser.FileChooserDescriptor;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
@@ -75,8 +76,10 @@ public class CheckoutHelper {
   public VirtualFile chooseCheckoutLocation(String pathToSuggestedFolder) {
     FileChooserDescriptor descriptor = FileChooserDescriptorFactory.createSingleFolderDescriptor();
     descriptor.setTitle(CvsBundle.message("dialog.description.select.a.directory.to.check.out.the.files.to"));
-    VirtualFile suggestedCheckoutFolder =
-      LocalFileSystem.getInstance().findFileByPath(pathToSuggestedFolder.replace(File.separatorChar, '/'));
+    // LibreCVS upstream-patch: the lookup leaves the EDT.
+    VirtualFile suggestedCheckoutFolder = CvsVfsUtil.computeOffEdt(
+      null, CvsBundle.message("operation.name.check.out.project"),
+      () -> LocalFileSystem.getInstance().findFileByPath(pathToSuggestedFolder.replace(File.separatorChar, '/')));
     return FileChooser.chooseFile(descriptor, myPanel, null, suggestedCheckoutFolder);
   }
 
