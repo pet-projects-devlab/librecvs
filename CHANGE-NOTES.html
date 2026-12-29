@@ -1,3 +1,9 @@
+<h2>1.1.8</h2>
+<p>Released 2026-12-29.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>No more "The slow operation may freeze UI" error after Ignore and Add.</b> <b>Ignore</b>, <b>Add</b> and the checkout after <b>Import into CVS</b> read and wrote files on the disk in the UI thread, which could freeze the IDE for a moment, and after Ignore or Add the IDE could report it as an error in the plugin. This now happens in the background. In a large folder Ignore and Add may show a progress for a moment.</li>
+</ul>
 <h2>1.1.7</h2>
 <p>Released 2026-12-28.</p>
 <h3>History period in the CVS settings</h3>

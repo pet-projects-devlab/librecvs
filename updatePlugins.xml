@@ -4,10 +4,10 @@
     <idea-plugin url="https://devlab.by">
       <name>LibreCVS</name>
       <id>librecvs</id>
-      <version>1.1.7</version>
+      <version>1.1.8</version>
       <idea-version since-build="261"/>
       <vendor email="pet.projects@devlab.by" url="https://devlab.by">Pet Projects DevLab</vendor>
-      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.7/LibreCVS-1.1.7.zip</download-url>
+      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.8/LibreCVS-1.1.8.zip</download-url>
       <tags>VCS</tags>
       <description><![CDATA[
 <p><b>LibreCVS is truly committed to the Open Source movement and recognizes no sanctions.</b></p>
@@ -36,6 +36,12 @@ It talks to CVS servers through Java libraries and never runs a <code>cvs</code>
 </table>
 ]]></description>
       <change-notes><![CDATA[
+<h2>1.1.8</h2>
+<p>Released 2026-12-29.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>No more "The slow operation may freeze UI" error after Ignore and Add.</b> <b>Ignore</b>, <b>Add</b> and the checkout after <b>Import into CVS</b> read and wrote files on the disk in the UI thread, which could freeze the IDE for a moment, and after Ignore or Add the IDE could report it as an error in the plugin. This now happens in the background. In a large folder Ignore and Add may show a progress for a moment.</li>
+</ul>
 <h2>1.1.7</h2>
 <p>Released 2026-12-28.</p>
 <h3>History period in the CVS settings</h3>
