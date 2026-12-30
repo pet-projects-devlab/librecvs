@@ -1,4 +1,6 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import java.io.IOException
+import java.nio.file.Files
 import java.security.MessageDigest
 
 plugins {
@@ -157,6 +159,37 @@ tasks.named<org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask>("veri
     val reports = verificationReportsDirectory
     val allowedFile = layout.projectDirectory.file("verifier-allowed-internal-api.txt")
     inputs.file(allowedFile)
+    // Every verifier deletes extracted-plugins and loaded-plugins/.downloads of its home when it starts, so a home
+    // shared by all worktrees (~/.pluginVerifier, the default) breaks a run in another one: each worktree has its own.
+    // The plugins downloaded from Marketplace (gigabytes) stay shared as hard links, which one run can delete without
+    // taking the file from another.
+    val verifierHome = layout.buildDirectory.dir("plugin-verifier").get().asFile
+    systemProperty("plugin.verifier.home.dir", verifierHome.absolutePath)
+    val ownDownloads = verifierHome.resolve("loaded-plugins")
+    val sharedDownloads = File(System.getProperty("user.home"), ".pluginVerifier/loaded-plugins")
+    fun downloads(dir: File) = dir.listFiles { file -> file.isFile }.orEmpty().map { it.name }.toSet()
+    fun link(names: Set<String>, from: File, to: File) {
+        to.mkdirs()
+        for (name in names) {
+            try {
+                Files.createLink(to.toPath().resolve(name), from.toPath().resolve(name))
+            } catch (e: IOException) {
+                // Another run was faster, or the folders are on different drives: the verifier downloads what it misses.
+                logger.info("Not linked: $name ($e)")
+            }
+        }
+    }
+    var atStart = emptySet<String>()
+    doFirst {
+        link(downloads(sharedDownloads) - downloads(ownDownloads), sharedDownloads, ownDownloads)
+        atStart = downloads(ownDownloads)
+    }
+    doLast {
+        // The verifier evicts old downloads above its size limit; the shared folder follows it, or it would only grow.
+        val atEnd = downloads(ownDownloads)
+        (atStart - atEnd).forEach { sharedDownloads.resolve(it).delete() }
+        link(atEnd - atStart, ownDownloads, sharedDownloads)
+    }
     doLast {
         val allowed = allowedFile.asFile.readLines().map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }.map(::Regex)

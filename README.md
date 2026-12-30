@@ -93,5 +93,6 @@ public repository and after a later `git subtree pull`.
 ## Building
 
 Build from Git Bash with `./gradlew buildPlugin`; the ZIP lands in `build/distributions/`. Tests:
-`./gradlew test`; compatibility: `./gradlew verifyPlugin`. The optional JetBrains Runtime property is described in
-`build.gradle.kts`.
+`./gradlew test`; compatibility: `./gradlew verifyPlugin`; worktrees can run it at the same
+time (each has its own verifier home, `build/plugin-verifier`). The optional JetBrains Runtime property is described
+in `build.gradle.kts`.
