@@ -4,10 +4,10 @@
     <idea-plugin url="https://devlab.by">
       <name>LibreCVS</name>
       <id>librecvs</id>
-      <version>1.1.8</version>
+      <version>1.1.9</version>
       <idea-version since-build="261"/>
       <vendor email="pet.projects@devlab.by" url="https://devlab.by">Pet Projects DevLab</vendor>
-      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.8/LibreCVS-1.1.8.zip</download-url>
+      <download-url>https://github.com/pet-projects-devlab/librecvs/releases/download/v1.1.9/LibreCVS-1.1.9.zip</download-url>
       <tags>VCS</tags>
       <description><![CDATA[
 <p><b>LibreCVS is truly committed to the Open Source movement and recognizes no sanctions.</b></p>
@@ -36,6 +36,13 @@ It talks to CVS servers through Java libraries and never runs a <code>cvs</code>
 </table>
 ]]></description>
       <change-notes><![CDATA[
+<h2>1.1.9</h2>
+<p>Released 2026-12-30.</p>
+<h3>Fixes</h3>
+<ul>
+<li><b>Migrate CVS Root no longer fails with an internal error</b> when the working copy has a folder the IDE has not noticed yet, for example one created by another program. The <code>CVS/Root</code> files were already changed, but then the IDE reported an error in the plugin.</li>
+<li><b>No more "The slow operation may freeze UI" error when a deleted file is removed from CVS, a folder is chosen for a checkout from Browse CVS Repository or a file is opened from the Show Editors list.</b> In these places, in the choice of a tag for one file and in <b>Migrate CVS Root</b>, LibreCVS looked files up on the disk in the UI thread, which could freeze the IDE for a moment. This now happens in the background. Removing a file, choosing the checkout folder and choosing a tag may show a progress for a moment. Enter pressed in the Show Editors list right after it opens may still look the file up in the UI thread, as before.</li>
+</ul>
 <h2>1.1.8</h2>
 <p>Released 2026-12-29.</p>
 <h3>Fixes</h3>
